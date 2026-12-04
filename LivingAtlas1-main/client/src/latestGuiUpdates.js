@@ -143,6 +143,17 @@ const novemberGuiUpdates = [
 // Newest first. Earlier September releases remain in their existing sections.
 export const guiReleases = [
     {
+        date: '12/4/2026',
+        groups: [
+            {
+                title: 'Atlas Helper Manual Updates',
+                items: [
+                    'Fixed an issue that prevented Atlas Helper from picking up published changes to the user manual.',
+                ],
+            },
+        ],
+    },
+    {
         date: '11/25/2026',
         groups: [
             {

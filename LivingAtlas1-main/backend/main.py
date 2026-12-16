@@ -105,6 +105,9 @@ app.include_router(atlas_summary_router)
 @app.middleware("http")
 async def protect_personal_responses(request, call_next):
     response = await call_next(request)
+    # Preserve explicit no-store responses such as email sign-in challenges.
+    if response.headers.get("Cache-Control") == "no-store":
+        return response
     if request.headers.get("authorization") or request.url.path.startswith((
         "/uploads/", "/downloadFile", "/cardImageProxy/", "/imageUrlProxy", "/cardImages/", "/cardArcGISLinks",
     )):

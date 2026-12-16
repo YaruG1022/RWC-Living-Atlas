@@ -14,20 +14,34 @@
 }
 
 .card-description .card-description-button {
-    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 30px;
     margin: 0;
-    padding: 6px 12px;
-    border: 1px solid #9ab3c5;
+    padding: 5px 10px;
+    border: 1px solid #c2d3e0;
     border-radius: 6px;
-    background: #f6fafd;
-    color: #174c6b;
-    font: inherit;
+    background: #f4f8fb;
+    color: #2c5069;
+    font-family: inherit;
+    font-size: 13px;
     font-weight: 600;
+    line-height: 1.35;
     cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
 }
 
 .card-description .card-description-button:not(:disabled):hover {
-    background: #e3eff7;
+    background: #e7f0f6;
+    border-color: #94afc4;
+}
+
+@media (pointer: coarse) {
+    .card-description .card-description-button {
+        min-height: 40px;
+    }
 }
 
 .card-description .card-description-button:focus-visible {

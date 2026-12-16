@@ -136,57 +136,71 @@
     resize: vertical;
 }
 
-.location_button {
-    background-color: #0077c0;
-    color: #fff;
-    padding: 8px 16px;
-    border: none;
+.location_button,
+.form-modal-image-upload-btn,
+.form-modal button[type="submit"],
+.cancel_button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    max-width: 100%;
+    min-height: 34px;
+    padding: 7px 12px;
+    background: #fff;
+    color: #2c5069;
+    border: 1px solid #bccfdd;
     border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(29, 57, 80, 0.06);
     cursor: pointer;
-    font-size: 14px;
+    font-family: inherit;
+    font-size: 13px;
     font-weight: 600;
-    margin-bottom: 12px;
-    transition: background 0.2s;
+    line-height: 1.35;
+    transition: background-color 0.15s, border-color 0.15s;
 }
 
-.location_button:hover {
-    background-color: #005d99;
+.location_button {
+    margin-bottom: 12px;
+}
+
+.location_button:hover:not(:disabled),
+.cancel_button:hover:not(:disabled),
+.form-modal-image-upload-btn:hover:not(:disabled) {
+    border-color: #94afc4;
+    background: #e7f0f6;
+}
+
+.form-modal button:focus-visible {
+    outline: 2px solid #437697;
+    outline-offset: 2px;
+}
+
+.form-modal button:disabled {
+    cursor: default;
+    opacity: 0.65;
 }
 
 .select-location-message {
   font-size: 12px;
 }
 
+.form-modal button[type="submit"],
+.form-modal .cancel_button {
+    min-height: 38px;
+    padding-inline: 20px;
+    font-size: 14px;
+}
+
 .form-modal button[type="submit"] {
-    background-color: #0077c0;
+    background: #2c5069;
+    border-color: #2c5069;
     color: #fff;
-    padding: 9px 20px;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 14px;
-    font-weight: 600;
-    transition: background 0.2s;
 }
 
-.cancel_button {
-    background-color: #e74c4c;
-    color: white;
-    border: none;
-    padding: 9px 20px;
-    cursor: pointer;
-    font-size: 14px;
-    font-weight: 600;
-    border-radius: 6px;
-    transition: background 0.2s;
-}
-
-.cancel_button:hover {
-    background-color: #c0392b;
-}
-
-.form-modal button[type="submit"]:hover {
-    background-color: #005d99;
+.form-modal button[type="submit"]:hover:not(:disabled) {
+    background: #1c3c53;
+    border-color: #1c3c53;
 }
 
 .open-form-button {
@@ -214,9 +228,10 @@
     margin-bottom: 10px;
 }
 
-/* Multi-image upload area */
-.form-modal-image-upload-area {
-    border: 2px dashed #c6d2df;
+/* Image and file pickers */
+.form-modal-image-upload-area,
+.form-modal-file-upload-area {
+    border: 1px dashed #aec2d2;
     border-radius: 8px;
     padding: 16px;
     text-align: center;
@@ -226,35 +241,22 @@
     background: #f9fafb;
 }
 
-.form-modal-image-upload-area:hover {
-    border-color: #4a90d9;
-    background: #eef4fb;
+.form-modal-image-upload-area:hover,
+.form-modal-file-upload-area:hover {
+    border-color: #789bb4;
+    background: #f0f5f9;
 }
 
-.form-modal-image-upload-area p {
-    margin: 0 0 6px;
+.form-modal-image-upload-area p,
+.form-modal-file-upload-area p {
+    margin: 0 0 10px;
     font-size: 13px;
-    color: #666;
+    color: #506678;
 }
 
-.form-modal-image-upload-area input[type="file"] {
+.form-modal-image-upload-area input[type="file"],
+.form-modal-file-upload-area input[type="file"] {
     display: none;
-}
-
-.form-modal-image-upload-btn {
-    display: inline-block;
-    background: #0077c0;
-    color: #fff;
-    padding: 6px 14px;
-    border-radius: 5px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    border: none;
-}
-
-.form-modal-image-upload-btn:hover {
-    background: #005d99;
 }
 
 .form-modal-image-previews {
@@ -301,32 +303,6 @@
 }
 
 /* Multi-file list */
-.form-modal-file-upload-area {
-    border: 2px dashed #c6d2df;
-    border-radius: 8px;
-    padding: 16px;
-    text-align: center;
-    cursor: pointer;
-    margin-bottom: 12px;
-    transition: border-color 0.2s, background 0.2s;
-    background: #f9fafb;
-}
-
-.form-modal-file-upload-area:hover {
-    border-color: #4a90d9;
-    background: #eef4fb;
-}
-
-.form-modal-file-upload-area p {
-    margin: 0 0 6px;
-    font-size: 13px;
-    color: #666;
-}
-
-.form-modal-file-upload-area input[type="file"] {
-    display: none;
-}
-
 .form-modal-file-list {
     margin-bottom: 12px;
 }
@@ -385,6 +361,7 @@
 
 .form-modal-link-input {
     flex: 1;
+    min-width: 0;
     padding: 7px 10px;
     font-size: 13px;
     border: 1px solid #c6d2df;
@@ -549,36 +526,45 @@
 /* Location type tab selector */
 .form-modal-location-tabs {
     display: flex;
-    gap: 0;
+    gap: 4px;
+    padding: 4px;
     margin-bottom: 12px;
-    border-radius: 6px;
-    overflow: hidden;
-    border: 1px solid #c6d2df;
+    border-radius: 9px;
+    border: 1px solid #d5e0e9;
+    background: #edf2f6;
 }
 
 .form-modal-location-tab {
     flex: 1;
-    padding: 8px 12px;
-    border: none;
-    background: #f3f6f9;
-    color: #555;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 34px;
+    padding: 7px 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #506678;
+    font-family: inherit;
     font-size: 13px;
     font-weight: 600;
+    line-height: 1.35;
     cursor: pointer;
     transition: background 0.2s, color 0.2s;
 }
 
-.form-modal-location-tab:first-child {
-    border-right: 1px solid #c6d2df;
-}
-
 .form-modal-location-tab.active {
-    background: #0077c0;
-    color: #fff;
+    background: #fff;
+    color: #1f4b68;
+    border-color: #afc5d5;
+    box-shadow: 0 1px 3px rgba(29, 57, 80, 0.12);
 }
 
-.form-modal-location-tab:hover:not(.active) {
-    background: #e5ecf3;
+.form-modal-location-tab:hover:not(.active):not(:disabled) {
+    background: #dfe9f0;
+    color: #1f4b68;
 }
 
 .form-modal-location-content {
@@ -587,7 +573,6 @@
     border: 1px solid #d8e1ea;
     border-radius: 8px;
     background: #f9fafb;
-    min-height: 148px;
     box-sizing: border-box;
     overflow: visible;
 }
@@ -637,19 +622,62 @@
 .form-modal-polygon-summary {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    background: #e8f5e9;
-    border-radius: 5px;
+    width: fit-content;
+    max-width: 100%;
+    gap: 7px;
+    padding: 5px 9px;
+    border: 1px solid #d3e1e7;
+    background: #eef5f7;
+    border-radius: 6px;
     font-size: 13px;
-    color: #2e7d32;
+    color: #335364;
     font-weight: 600;
-    margin-top: 6px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .form-modal-polygon-check {
+    flex-shrink: 0;
     font-size: 15px;
-    color: #27ae60;
+    color: #38716f;
+}
+
+@media (max-width: 540px) {
+    .form-modal {
+        width: 100%;
+        max-width: 100%;
+        padding: 18px 16px;
+    }
+
+    .form-modal h2 {
+        margin-right: 112px;
+        font-size: 19px;
+    }
+
+    .form-modal-location-tab {
+        flex-direction: column;
+        gap: 4px;
+        padding: 7px 2px;
+        font-size: 12px;
+    }
+
+    .form-modal-link-row {
+        flex-wrap: wrap;
+    }
+
+    .form-modal-link-row .form-modal-link-input {
+        flex: 1 1 160px;
+    }
+}
+
+@media (pointer: coarse) {
+    .form-modal .location_button,
+    .form-modal .form-modal-image-upload-btn,
+    .form-modal .form-modal-location-tab,
+    .form-modal .cancel_button,
+    .form-modal button[type="submit"] {
+        min-height: 42px;
+    }
 }
 .create-project-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 .form-modal-image-preview-item { overflow: hidden; }

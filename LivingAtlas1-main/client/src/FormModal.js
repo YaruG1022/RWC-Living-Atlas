@@ -8,6 +8,7 @@ import api from './api.js';
 import ImageFramingModal from './ImageFramingModal';
 import { IMAGE_ACCEPT, defaultPresentation, galleryFrameAspect, framingStyle, imageUploadError, prepareImagePreview, uploadPercent, uploadToken, validateImage } from './imageUploads';
 import CardDescriptionEditor from './CardDescriptionEditor';
+import { appendTags, CardTagEditor } from './CardTags';
 import { htmlToPlainText } from './richTextUtils';
 import PolygonDrawingModal from './PolygonDrawingModal';
 import CoordinatesPanel from './CoordinatesPanel';
@@ -15,7 +16,8 @@ import ArcGISPickerModal from './ArcGISPickerModal';
 import CustomLayerPickerModal from './CustomLayerPickerModal';
 import CreateCardModalOnboarding from './OnboardingCreateCardModal';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faQuestion, faPlay, faPen } from '@fortawesome/free-solid-svg-icons';
+import { faQuestion, faPlay, faPen, faLocationDot, faDrawPolygon, faPaperclip, faLayerGroup, faLink } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faImage, faImages, faMap } from '@fortawesome/free-regular-svg-icons';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 
@@ -23,6 +25,15 @@ function serializeLinks(links) {
     const filtered = links.filter(l => l.url.trim() !== '');
     if (filtered.length === 0) return '';
     return JSON.stringify(filtered);
+}
+
+function PlacementSummary({ children }) {
+    return (
+        <div className="form-modal-polygon-summary" role="status">
+            <FontAwesomeIcon icon={faCircleCheck} className="form-modal-polygon-check" aria-hidden="true" />
+            {children}
+        </div>
+    );
 }
 
 const FormModal = (props) => {
@@ -120,6 +131,7 @@ const FormModal = (props) => {
             is_public: true,
         });
         setLinks([{ url: '', text: '' }]);
+        setTagInput('');
         setSelectedFiles([]);
         previewGeneration.current += 1;
         imageJobs.forEach(job => { if (job.url) URL.revokeObjectURL(job.url); });
@@ -191,6 +203,7 @@ const FormModal = (props) => {
     }, [props.email]);
 
     const [links, setLinks] = useState([{ url: '', text: '' }]);
+    const [tagInput, setTagInput] = useState('');
 
     const [selectedFiles, setSelectedFiles] = useState([]);   // <-- multiple files
     const [imageJobs, setImageJobs] = useState([]);
@@ -318,6 +331,7 @@ const FormModal = (props) => {
         // Always use current props.username to avoid stale state
         const payload = {
             ...formData,
+            tags: appendTags(formData.tags, tagInput),
             username: props.username,
             email: props.email,
             contact_email: formData.contact_email.trim(),
@@ -661,7 +675,7 @@ const FormModal = (props) => {
                         <FontAwesomeIcon icon={faPlay} />
                     </button>
                 </div>
-                <button className="close-modal-button" onClick={handleCloseModal}>
+                <button className="close-modal-button" aria-label="Close create project" onClick={handleCloseModal}>
                     &times;
                 </button>
                 <div data-onboarding-target="create-card-modal-root">
@@ -756,26 +770,32 @@ const FormModal = (props) => {
                     </div>
 
                     <label>Location Type (choose map placement mode) <span className="form-modal-required-star">*</span>:</label>
-                    <div className="form-modal-location-tabs" data-onboarding-target="create-card-location-tabs">
+                    <div className="form-modal-location-tabs" role="group" aria-label="Location type" data-onboarding-target="create-card-location-tabs">
                         <button
                             type="button"
                             className={`form-modal-location-tab ${locationType === 'point' ? 'active' : ''}`}
+                            aria-pressed={locationType === 'point'}
                             onClick={() => handleLocationTypeChange('point')}
                         >
+                            <FontAwesomeIcon icon={faLocationDot} aria-hidden="true" />
                             Single Point
                         </button>
                         <button
                             type="button"
                             className={`form-modal-location-tab ${locationType === 'polygon' ? 'active' : ''}`}
+                            aria-pressed={locationType === 'polygon'}
                             onClick={() => handleLocationTypeChange('polygon')}
                         >
+                            <FontAwesomeIcon icon={faDrawPolygon} aria-hidden="true" />
                             Polygon Area
                         </button>
                         <button
                             type="button"
                             className={`form-modal-location-tab ${locationType === 'image' ? 'active' : ''}`}
+                            aria-pressed={locationType === 'image'}
                             onClick={() => handleLocationTypeChange('image')}
                         >
+                            <FontAwesomeIcon icon={faImage} aria-hidden="true" />
                             Image Overlay
                         </button>
                     </div>
@@ -784,14 +804,14 @@ const FormModal = (props) => {
                         <div className="form-modal-location-content form-modal-location-content--point">
                             <p className="form-modal-location-description">Pin this project at one or more coordinate points. Add points on the map, fine-tune each by latitude/longitude, and choose an icon per point.</p>
                             <button type="button" className="location_button" onClick={handleStartMultipointPlacement}>
+                                <FontAwesomeIcon icon={faMap} aria-hidden="true" />
                                 {multiPoints.length > 0 ? 'Edit Points on Map' : 'Add Points on Map'}
                             </button>
 
                             {multiPoints.length > 0 ? (
-                                <div className="form-modal-polygon-summary">
-                                    <span className="form-modal-polygon-check">&#10003;</span>
+                                <PlacementSummary>
                                     {multiPoints.length} point{multiPoints.length > 1 ? 's' : ''} added
-                                </div>
+                                </PlacementSummary>
                             ) : (
                                 <div className="form-modal-lat-lng-row">
                                     <div className="form-modal-lat-lng-field">
@@ -823,13 +843,13 @@ const FormModal = (props) => {
                         <div className="form-modal-location-content form-modal-polygon-section">
                             <p className="form-modal-location-description">Draw a polygon area on the map to represent a region instead of a single point.</p>
                             <button type="button" className="location_button" onClick={handleStartPolygonDraw}>
+                                <FontAwesomeIcon icon={faMap} aria-hidden="true" />
                                 {polygonVertices.length >= 3 ? 'Redraw Polygon' : 'Draw Polygon on Map'}
                             </button>
                             {polygonVertices.length >= 3 && (
-                                <div className="form-modal-polygon-summary">
-                                    <span className="form-modal-polygon-check">&#10003;</span>
+                                <PlacementSummary>
                                     Polygon saved: {polygonVertices.length} points
-                                </div>
+                                </PlacementSummary>
                             )}
                         </div>
                     )}
@@ -838,6 +858,7 @@ const FormModal = (props) => {
                         <div className="form-modal-location-content form-modal-polygon-section">
                             <p className="form-modal-location-description">Place a georeferenced image overlay (PNG, JPG/JPEG, GIF, WebP) onto the map using four corner points.</p>
                             <button type="button" className="location_button" onClick={handleStartImageOverlayPlacement}>
+                                <FontAwesomeIcon icon={faMap} aria-hidden="true" />
                                 {overlayImageSlots.some(s => s.vertices && s.vertices.length >= 4) || polygonVertices.length >= 4
                                     ? 'Edit Image Placement'
                                     : 'Add Image to Map'}
@@ -846,20 +867,18 @@ const FormModal = (props) => {
                                 const placedCount = overlayImageSlots.filter(s => s.vertices && s.vertices.length >= 4).length;
                                 if (placedCount > 0) {
                                     return (
-                                        <div className="form-modal-polygon-summary">
-                                            <span className="form-modal-polygon-check">&#10003;</span>
+                                        <PlacementSummary>
                                             {placedCount} image{placedCount > 1 ? 's' : ''} placed
-                                        </div>
+                                        </PlacementSummary>
                                     );
                                 }
                                 if (polygonVertices.length >= 4) {
                                     const cLat = polygonVertices.reduce((s, v) => s + v.lat, 0) / polygonVertices.length;
                                     const cLng = polygonVertices.reduce((s, v) => s + v.lng, 0) / polygonVertices.length;
                                     return (
-                                        <div className="form-modal-polygon-summary">
-                                            <span className="form-modal-polygon-check">&#10003;</span>
+                                        <PlacementSummary>
                                             Image placed (center: {cLat.toFixed(4)}, {cLng.toFixed(4)})
-                                        </div>
+                                        </PlacementSummary>
                                     );
                                 }
                                 return null;
@@ -867,8 +886,13 @@ const FormModal = (props) => {
                         </div>
                     )}
 
-                    <label>Tags (comma-separated) (optional):</label>
-                    <input type="text" name="tags" value={formData.tags} onChange={handleInputChange} />
+                    <CardTagEditor
+                        optional
+                        value={formData.tags}
+                        onChange={tags => setFormData(prev => ({ ...prev, tags }))}
+                        draft={tagInput}
+                        onDraftChange={setTagInput}
+                    />
 
                     <label>Visibility:</label>
                     <select
@@ -889,13 +913,19 @@ const FormModal = (props) => {
                             if (!isSubmitting && !createdCardID) handleImageInput({ target: { files: event.dataTransfer.files, value: '' } });
                         }}
                         data-onboarding-target="create-card-image-upload"
-                        onClick={() => imageInputRef.current?.click()}
+                        onClick={event => {
+                            if (event.target !== imageInputRef.current) imageInputRef.current?.click();
+                        }}
                     >
                         <p>{locationType === 'image' ? 'Click or drag to add optional gallery images for the project details view' : 'Click or drag to add images (PNG, JPG, GIF, WebP)'}</p>
-                        <span className="form-modal-image-upload-btn">Choose Images</span>
+                        <button type="button" className="form-modal-image-upload-btn">
+                            <FontAwesomeIcon icon={faImages} aria-hidden="true" />
+                            Choose Images
+                        </button>
                         <input
                             ref={imageInputRef}
                             type="file"
+                            aria-label="Project images"
                             accept={IMAGE_ACCEPT}
                             multiple
                             onChange={handleImageInput}
@@ -914,13 +944,19 @@ const FormModal = (props) => {
                     <div
                         className="form-modal-file-upload-area"
                         data-onboarding-target="create-card-file-upload"
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={event => {
+                            if (event.target !== fileInputRef.current) fileInputRef.current?.click();
+                        }}
                     >
                         <p>Click to add files (max 5 MB each)</p>
-                        <span className="form-modal-image-upload-btn">Choose Files</span>
+                        <button type="button" className="form-modal-image-upload-btn">
+                            <FontAwesomeIcon icon={faPaperclip} aria-hidden="true" />
+                            Choose Files
+                        </button>
                         <input
                             ref={fileInputRef}
                             type="file"
+                            aria-label="Project files"
                             multiple
                             onChange={handleFileInput}
                         />
@@ -942,7 +978,8 @@ const FormModal = (props) => {
                         className="location_button"
                         onClick={() => setIsArcgisPickerOpen(true)}
                     >
-                        + Link ArcGIS Service / Layer
+                        <FontAwesomeIcon icon={faLink} aria-hidden="true" />
+                        Link ArcGIS Service / Layer
                     </button>
                     {pendingArcgisItems.length > 0 && (
                         <div className="form-modal-file-list" style={{marginTop:'6px'}}>
@@ -964,7 +1001,8 @@ const FormModal = (props) => {
                         className="location_button"
                         onClick={() => setIsCustomLayerPickerOpen(true)}
                     >
-                        + Link Custom Layer
+                        <FontAwesomeIcon icon={faLayerGroup} aria-hidden="true" />
+                        Link Custom Layer
                     </button>
                     {pendingCustomLayerItems.length > 0 && (
                         <div className="form-modal-file-list" style={{marginTop:'6px'}}>

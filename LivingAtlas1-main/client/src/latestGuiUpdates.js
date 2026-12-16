@@ -143,6 +143,30 @@ const novemberGuiUpdates = [
 // Newest first. Earlier September releases remain in their existing sections.
 export const guiReleases = [
     {
+        date: '12/16/2026',
+        groups: [
+            {
+                title: 'Project Comments',
+                items: [
+                    'Open Comments in the project toolbar to read the discussion. Sign in to post. Project owners and administrators can delete comments.',
+                ],
+            },
+            {
+                title: 'Account Suspension',
+                items: [
+                    'Administrators can suspend and resume accounts in Manage Users. Suspension ends active sessions and keeps projects and comments intact.',
+                ],
+            },
+            {
+                title: 'Project Form and Tags',
+                items: [
+                    'Press Enter or a comma to add a tag. Tags appear below the field and use the same style in project details.',
+                    'Updated the description, map and upload buttons, along with location icons and confirmation messages.',
+                ],
+            },
+        ],
+    },
+    {
         date: '12/4/2026',
         groups: [
             {

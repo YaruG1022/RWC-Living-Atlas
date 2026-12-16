@@ -3,7 +3,7 @@
   "id": "detail-view",
   "title": "Project Detail View",
   "navigationLabel": "Project Detail View",
-  "summary": "The full-screen modal with editing, images, files, and ArcGIS layers.",
+  "summary": "Project comments, editing, images, files, and ArcGIS layers.",
   "manualPath": "/user-manual?section=detail-view",
   "blocks": [
     {
@@ -57,7 +57,7 @@
       "content": [
         {
           "type": "text",
-          "text": "At the top of the Detail View, Edit, Download PDF and Delete sit on the left; Help, Onboarding and Close sit on the right:"
+          "text": "The toolbar puts project actions on the left and Help, Onboarding and Close on the right."
         },
         {
           "type": "break"
@@ -117,7 +117,22 @@
         },
         {
           "type": "text",
-          "text": " (trash icon) — sign in as the project owner or an administrator to permanently delete the project"
+          "text": " (trash icon) — sign in as the project owner or an administrator to permanently delete the project and its comments."
+        },
+        {
+          "type": "break"
+        },
+        {
+          "type": "text",
+          "text": "• "
+        },
+        {
+          "type": "strong",
+          "content": [{ "type": "text", "text": "Comments" }]
+        },
+        {
+          "type": "text",
+          "text": " (speech bubbles) — read comments on a public project or sign in to post up to 2,000 characters. The newest comments appear first. Only the project owner and administrators can delete a comment using the trash icon beside it. Choose Back to project to return to the details."
         },
         {
           "type": "break"
@@ -799,7 +814,7 @@
         },
         {
           "type": "text",
-          "text": " are edited as pills, each with its own"
+          "text": " appear below the field, each with its own"
         },
         {
           "type": "strong",
@@ -812,7 +827,7 @@
         },
         {
           "type": "text",
-          "text": " remove button; type into the inline input and press"
+          "text": " remove button. Type a new tag and press"
         },
         {
           "type": "strong",

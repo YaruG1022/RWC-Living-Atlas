@@ -276,7 +276,7 @@
         },
         {
           "type": "text",
-          "text": " (comma-separated) make projects discoverable in search and filter. None of these are required."
+          "text": " help people find your project. Type a tag and press Enter or a comma to add it below the field. You can also paste a comma-separated list. Select × to remove a tag. These fields are optional."
         },
         {
           "type": "text",

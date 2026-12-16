@@ -4,7 +4,6 @@ import {
   faHeart as solidHeart,
   faMagnifyingGlass,
   faPlus,
-  faMapMarkerAlt,
   faSort,
   faFilter,
   faThumbtack,
@@ -15,6 +14,7 @@ import {
   faRightLeft,
   faPenToSquare,
   faTrashCan,
+  faPaperclip,
   faDownload,
   faSync,
   faChevronUp,
@@ -47,7 +47,8 @@ import {
   faUpload,
   faArrowsToCircle,
 } from '@fortawesome/free-solid-svg-icons';
-import { faHeart as regularHeart, faFolder } from '@fortawesome/free-regular-svg-icons';
+import { CardTags } from './CardTags';
+import { faHeart as regularHeart, faFolder, faComments, faCircleCheck, faImages } from '@fortawesome/free-regular-svg-icons';
 import LearnMoreGallery from './LearnMoreGallery';
 import ManualGalleryDemo from './manual/ManualGalleryDemo';
 import RepresentationPreview from './RepresentationPreview';
@@ -921,12 +922,12 @@ function UserManual() {
             </div>
             <label style={{ marginTop: '8px' }}>Location Type:</label>
             <div className="form-modal-location-tabs" style={{ pointerEvents: 'none', marginBottom: '10px' }}>
-              <button type="button" className="form-modal-location-tab active">Single Point</button>
-              <button type="button" className="form-modal-location-tab">Polygon Area</button>
-              <button type="button" className="form-modal-location-tab">Image Overlay</button>
+              <button type="button" className="form-modal-location-tab active"><FontAwesomeIcon icon={faLocationDot} />Single Point</button>
+              <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faDrawPolygon} />Polygon Area</button>
+              <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faImage} />Image Overlay</button>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px' }}>
-              <button type="button" style={{ background: '#0077c0', color: '#fff', border: 'none', borderRadius: '6px', padding: '8px 18px', fontWeight: 600, fontSize: '13px', cursor: 'default' }}>Submit</button>
+              <button type="button" style={{ background: '#2c5069', color: '#fff', border: 'none', borderRadius: '6px', padding: '8px 18px', fontWeight: 600, fontSize: '13px', cursor: 'default' }}>Submit</button>
               <button type="button" className="cancel_button" style={{ pointerEvents: 'none', fontSize: '13px' }}>Cancel</button>
             </div>
           </div>
@@ -980,8 +981,9 @@ function UserManual() {
                 <textarea readOnly rows={2} defaultValue="Longitudinal stream temperature data…" className="um-form-input-mock" style={{ resize: 'none', marginBottom: '8px' }} />
                 <label style={{ fontSize: '12px', fontWeight: 600, color: '#374957', marginBottom: '3px' }}>Funding</label>
                 <input type="text" readOnly defaultValue="NSF Grant #1234567" className="um-form-input-mock" style={{ marginBottom: '8px' }} />
-                <label style={{ fontSize: '12px', fontWeight: 600, color: '#374957', marginBottom: '3px' }}>Tags (comma-separated)</label>
-                <input type="text" readOnly defaultValue="river, temperature, salmon" className="um-form-input-mock" />
+                <label style={{ fontSize: '12px', fontWeight: 600, color: '#374957', marginBottom: '3px' }}>Tags (optional)</label>
+                <input type="text" readOnly placeholder="Press Enter or comma to add a tag" className="um-form-input-mock" />
+                <CardTags value="river, temperature, salmon" onRemove={() => {}} disabled />
               </div>
             </div>
             <div className="um-feature-info">
@@ -1016,13 +1018,13 @@ function UserManual() {
             <div className="um-feature-demo" data-manual-example="add-card-example-06">
               <div className="um-isolated-demo" style={{ flexDirection: 'column', alignItems: 'stretch', minWidth: '260px', gap: '8px' }}>
                 <div className="form-modal-location-tabs" style={{ pointerEvents: 'none' }}>
-                  <button type="button" className="form-modal-location-tab active">Single Point</button>
-                  <button type="button" className="form-modal-location-tab">Polygon Area</button>
-                  <button type="button" className="form-modal-location-tab">Image Overlay</button>
+                  <button type="button" className="form-modal-location-tab active"><FontAwesomeIcon icon={faLocationDot} />Single Point</button>
+                  <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faDrawPolygon} />Polygon Area</button>
+                  <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faImage} />Image Overlay</button>
                 </div>
                 <button type="button" className="location_button" style={{ pointerEvents: 'none', marginBottom: 0 }}>
-                  <FontAwesomeIcon icon={faMapMarkerAlt} style={{ marginRight: '6px' }} />
-                  Select a Location
+                  <FontAwesomeIcon icon={faMap} />
+                  Add Points on Map
                 </button>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input type="text" readOnly placeholder="Latitude" className="um-form-input-mock" style={{ margin: 0 }} />
@@ -1042,9 +1044,9 @@ function UserManual() {
               <div className="um-isolated-demo" style={{ flexDirection: 'column', alignItems: 'stretch', minWidth: '240px', gap: '10px', pointerEvents: 'none' }}>
                 {/* tabs — polygon active */}
                 <div className="form-modal-location-tabs">
-                  <button type="button" className="form-modal-location-tab">Single Point</button>
-                  <button type="button" className="form-modal-location-tab active">Polygon Area</button>
-                  <button type="button" className="form-modal-location-tab">Image Overlay</button>
+                  <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faLocationDot} />Single Point</button>
+                  <button type="button" className="form-modal-location-tab active"><FontAwesomeIcon icon={faDrawPolygon} />Polygon Area</button>
+                  <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faImage} />Image Overlay</button>
                 </div>
                 {/* polygon section */}
                 <div className="form-modal-polygon-section">
@@ -1053,7 +1055,7 @@ function UserManual() {
                     Draw Polygon on Map
                   </button>
                   <div className="form-modal-polygon-summary">
-                    <span className="form-modal-polygon-check">&#10003;</span>
+                    <FontAwesomeIcon icon={faCircleCheck} className="form-modal-polygon-check" />
                     Polygon saved: 5 points
                   </div>
                 </div>
@@ -1071,9 +1073,9 @@ function UserManual() {
             <div className="um-feature-demo" data-manual-example="add-card-example-08">
               <div className="um-isolated-demo" style={{ flexDirection: 'column', alignItems: 'stretch', minWidth: '240px', gap: '10px', pointerEvents: 'none' }}>
                 <div className="form-modal-location-tabs">
-                  <button type="button" className="form-modal-location-tab">Single Point</button>
-                  <button type="button" className="form-modal-location-tab">Polygon Area</button>
-                  <button type="button" className="form-modal-location-tab active">Image Overlay</button>
+                  <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faLocationDot} />Single Point</button>
+                  <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faDrawPolygon} />Polygon Area</button>
+                  <button type="button" className="form-modal-location-tab active"><FontAwesomeIcon icon={faImage} />Image Overlay</button>
                 </div>
                 <div className="form-modal-polygon-section">
                   <button type="button" className="location_button" style={{ marginBottom: 0 }}>
@@ -1081,7 +1083,7 @@ function UserManual() {
                     Add Image to Map
                   </button>
                   <div className="form-modal-polygon-summary">
-                    <span className="form-modal-polygon-check">&#10003;</span>
+                    <FontAwesomeIcon icon={faCircleCheck} className="form-modal-polygon-check" />
                     Overlay saved: 4 corners
                   </div>
                 </div>
@@ -1100,11 +1102,11 @@ function UserManual() {
                 <div className="form-modal-image-upload-area" style={{ pointerEvents: 'none', padding: '12px' }}>
                   <p style={{ margin: '0 0 4px', fontSize: '12px', color: '#666' }}>Choose gallery images</p>
                   <p className="image-upload-hint">PNG, JPG, WebP, GIF or BMP · up to 50 MiB / 160 megapixels each.</p>
-                  <span className="form-modal-image-upload-btn" style={{ fontSize: '12px', padding: '4px 10px' }}>Choose Images</span>
+                  <span className="form-modal-image-upload-btn" style={{ fontSize: '12px', padding: '4px 10px' }}><FontAwesomeIcon icon={faImages} />Choose Images</span>
                 </div>
                 <div className="form-modal-file-upload-area" style={{ pointerEvents: 'none', padding: '12px' }}>
                   <p style={{ margin: '0 0 4px', fontSize: '12px', color: '#666' }}>Click to add files (max 5 MB)</p>
-                  <span className="form-modal-image-upload-btn" style={{ fontSize: '12px', padding: '4px 10px' }}>Choose Files</span>
+                  <span className="form-modal-image-upload-btn" style={{ fontSize: '12px', padding: '4px 10px' }}><FontAwesomeIcon icon={faPaperclip} />Choose Files</span>
                 </div>
               </div>
             </div>
@@ -1366,6 +1368,9 @@ function UserManual() {
                   <button className="learn-more-modal-delete-btn learn-more-modal-icon-btn" title="Delete project" style={{ pointerEvents: 'none' }}>
                     <FontAwesomeIcon icon={faTrashCan} />
                   </button>
+                  <button className="learn-more-modal-icon-btn learn-more-comments-btn" title="Comments" style={{ pointerEvents: 'none' }}>
+                    <FontAwesomeIcon icon={faComments} /><span>Comments</span>
+                  </button>
                 </div>
                 <div className="learn-more-modal-toolbar-right">
                   <button className="learn-more-modal-help-btn learn-more-modal-icon-btn" title="Help" style={{ pointerEvents: 'none' }}>
@@ -1480,6 +1485,9 @@ function UserManual() {
                     </button>
                     <button className="learn-more-modal-delete-btn learn-more-modal-icon-btn" title="Delete project" style={{ pointerEvents: 'none' }}>
                       <FontAwesomeIcon icon={faTrashCan} />
+                    </button>
+                    <button className="learn-more-modal-icon-btn learn-more-comments-btn" title="Comments" style={{ pointerEvents: 'none' }}>
+                      <FontAwesomeIcon icon={faComments} /><span>Comments</span>
                     </button>
                   </div>
                   <div className="learn-more-modal-toolbar-right">
@@ -1770,9 +1778,8 @@ function UserManual() {
                 <div>
                   <p style={{ margin: '0 0 4px' }}><strong>Tags:</strong></p>
                   <div className="learn-more-tags-editor">
-                    <span className="learn-more-tag-chip">hydrology<button type="button" className="learn-more-tag-chip-remove" style={{ pointerEvents: 'none' }}>×</button></span>
-                    <span className="learn-more-tag-chip">ecology<button type="button" className="learn-more-tag-chip-remove" style={{ pointerEvents: 'none' }}>×</button></span>
-                    <input className="learn-more-tag-input" type="text" placeholder="Add another tag" readOnly />
+                    <input className="learn-more-tag-input" type="text" placeholder="Press Enter or comma to add a tag" readOnly />
+                    <CardTags value="hydrology, ecology" onRemove={() => {}} disabled />
                   </div>
                 </div>
                 <div>

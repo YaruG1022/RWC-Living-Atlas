@@ -6,7 +6,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="create-card-modal-root"]',
         title: 'Create Project Modal',
-        description: 'Create a project with metadata, location and optional media. Contact Email may belong to another person; it does not change the account that owns the project.',
+        description: 'Add project details, a location and optional media. Contact Email can belong to someone else without changing ownership. In Tags, press Enter or a comma to add each tag. Use × to remove it.',
         placement: 'left',
     },
     {

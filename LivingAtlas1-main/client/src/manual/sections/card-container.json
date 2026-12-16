@@ -231,7 +231,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The small text below the title shows the project's tags, separated by commas. Tags overflow with an ellipsis when there are too many to fit. Projects with no tags show \"No tags\". Tags are added and edited in the Learn More modal."
+          "text": "The text below the title shows the project's tags, separated by commas. An ellipsis appears when the list is too long. Projects without tags show \"No tags\". Add tags when creating a project or edit them in Learn More."
         }
       ]
     },

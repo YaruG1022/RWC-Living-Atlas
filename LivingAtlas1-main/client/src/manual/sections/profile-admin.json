@@ -312,7 +312,7 @@
       "content": [
         {
           "type": "text",
-          "text": "To update a user's access, choose "
+          "text": "To temporarily block access, choose Suspend and confirm with Suspend account. This ends active sessions and prevents sign-in while preserving projects, comments and the user's role. You cannot suspend your own account. Choose Resume and confirm with Resume account to let the user sign in again. To change permissions, choose "
         },
         {
           "type": "strong",
@@ -338,7 +338,7 @@
         },
         {
           "type": "text",
-          "text": " exactly, and apply the change. The last admin must keep the Admin role. To delete a non-admin user, choose "
+          "text": " exactly, and apply the change. The last active admin must keep the Admin role. To delete a non-admin user, choose "
         },
         {
           "type": "strong",
@@ -364,7 +364,7 @@
         },
         {
           "type": "text",
-          "text": ", and confirm deletion. Delete is disabled for admins. Users with linked content must have that content reassigned or removed first."
+          "text": ", and confirm deletion. Delete is disabled for admins. Reassign or remove owned projects first. Deleting an account also removes its comments."
         }
       ]
     },

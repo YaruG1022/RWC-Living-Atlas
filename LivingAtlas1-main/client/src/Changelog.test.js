@@ -9,22 +9,28 @@ test('dialog and history display the same categorized release with earlier histo
     const appRoot = document.createElement('div');
     document.body.appendChild(appRoot);
     Modal.setAppElement(appRoot);
-    const dialog = render(<ChangelogModal isOpen onClose={() => {}} />, { container: appRoot });
-    expect(guiReleases.slice(0, 9).map(release => release.date)).toEqual(['12/4/2026', '11/25/2026', '11/24/2026', '11/21/2026', '11/14/2026', '11/6/2026', '10/26/2026', '10/24/2026', '10/18/2026']);
+    const { unmount } = render(<ChangelogModal isOpen onClose={() => {}} />, { container: appRoot });
+    const sections = screen.getAllByRole('group');
+    const releaseSection = date => sections.find(section => within(section).queryByText(`Update Date: ${date}`));
+    expect(guiReleases.slice(0, 10).map(release => release.date)).toEqual(['12/16/2026', '12/4/2026', '11/25/2026', '11/24/2026', '11/21/2026', '11/14/2026', '11/6/2026', '10/26/2026', '10/24/2026', '10/18/2026']);
     const onlineStatusDates = guiReleases.filter(release =>
         release.groups.some(group => group.items.some(item => item.startsWith('Use Online status in More filters')))
     ).map(release => release.date);
     expect(onlineStatusDates).toEqual(['11/21/2026']);
-    expect(screen.getByText('Update Date: 12/4/2026').closest('details').open).toBe(true);
-    const november21 = screen.getByText('Update Date: 11/21/2026').closest('details');
+    const december16 = releaseSection('12/16/2026');
+    expect(december16.open).toBe(true);
+    for (const name of ['Project Comments', 'Account Suspension', 'Project Form and Tags']) {
+        expect(within(december16).getByRole('heading', { name })).toBeInTheDocument();
+    }
+    const november21 = releaseSection('11/21/2026');
     expect(within(november21).getByRole('heading', { name: 'Email Two-Factor Authentication' })).toBeInTheDocument();
     expect(within(november21).getByRole('heading', { name: 'Project Deletion' })).toBeInTheDocument();
     expect(within(november21).getByRole('heading', { name: 'AI Description Drafts' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { name: 'AI Description Drafts', exact: true })).toHaveLength(1);
     expect(screen.queryByText('Update Date: 11/16/2026')).not.toBeInTheDocument();
-    expect(screen.getByText('Update Date: 9/27/2026').closest('details').open).toBe(false);
+    expect(releaseSection('9/27/2026').open).toBe(false);
     for (const [index, release] of guiReleases.entries()) {
-        const section = screen.getByText(`Update Date: ${release.date}`).closest('details');
+        const section = releaseSection(release.date);
         expect(section.open).toBe(index === 0);
         for (const group of release.groups) {
             expect(within(section).getByText(group.title)).toBeInTheDocument();
@@ -34,7 +40,7 @@ test('dialog and history display the same categorized release with earlier histo
     expect(screen.queryByText('Update Date: 11/11/2026')).not.toBeInTheDocument();
     expect(screen.queryByText('Update Date: 10/25/2026')).not.toBeInTheDocument();
     const modalDates = screen.getAllByRole('heading', { name: /^Update Date:/ }).slice(0, guiReleases.length).map(heading => heading.textContent);
-    dialog.unmount();
+    unmount();
     appRoot.remove();
     render(<ChangelogHistory />);
     const historyHeadings = screen.getAllByRole('heading');

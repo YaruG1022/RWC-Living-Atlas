@@ -74,6 +74,14 @@ flowchart TD
 
 本地界面验证（UI verification）：2026-11-16 完成内置图层（built-in layer）样式统一和应用内弹窗（in-app dialog）检查，覆盖取消、名称校验（validation）、消息队列（message queue）、嵌套弹窗（nested dialog）、键盘隔离（keyboard isolation）与焦点恢复（focus restoration）。相关组件测试（component test）共 99 项通过，详情及首次失败记录见[本轮证据](reviews/layer-style-app-dialogs/README.md)。
 
+### 账户与卡片功能验证（2026-12-16）
+
+| 场景 | 判定依据 | 本地证据 |
+|---|---|---|
+| 暂停和恢复 | 两个旧会话（sessions）均失效，恢复后重新登录，内容保留 | [账户与留言验证](reviews/account-suspension-card-comments/README.md) |
+| 卡片留言 | 访客可读公开留言，登录后可发，只有拥有者和管理员可删，私有卡片隔离 | [留言权限测试（permission tests）](../LivingAtlas1-main/backend/tests/test_card_comments.py) |
+| 创建和编辑卡片 | 标签（tags）支持回车、逗号、移除和保存。位置提示在窄屏可读 | [界面验证（interface verification）](reviews/account-suspension-card-comments/README.md) |
+
 ## 5. 下一阶段测试矩阵
 
 | 类型 | 优先级 | 候选场景与可判定结果 | 推荐自动化层 |

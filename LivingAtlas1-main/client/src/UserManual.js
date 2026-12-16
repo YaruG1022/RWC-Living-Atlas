@@ -26,6 +26,9 @@ import {
   faEye,
   faEyeSlash,
   faDrawPolygon,
+  faWandMagicSparkles,
+  faLink,
+  faLayerGroup,
   faExpand,
   faCompress,
   faMinus,
@@ -1007,7 +1010,14 @@ function UserManual() {
           <div className="um-feature-row">
             <div className="um-feature-demo" data-manual-example="add-card-example-04">
               <div className="um-isolated-demo" style={{ flexDirection: 'column', alignItems: 'stretch', minWidth: '260px' }}>
-                <label style={{ fontSize: '12px', fontWeight: 600, color: '#374957', marginBottom: '3px' }}>Description</label>
+                <div className="card-description">
+                  <div className="card-description-heading">
+                    <strong>Description</strong>
+                    <button type="button" className="card-description-button" disabled>
+                      <FontAwesomeIcon icon={faWandMagicSparkles} aria-hidden="true" />Generate with AI
+                    </button>
+                  </div>
+                </div>
                 <textarea readOnly rows={2} defaultValue="Longitudinal stream temperature data…" className="um-form-input-mock" style={{ resize: 'none', marginBottom: '8px' }} />
                 <label style={{ fontSize: '12px', fontWeight: 600, color: '#374957', marginBottom: '3px' }}>Funding</label>
                 <input type="text" readOnly defaultValue="NSF Grant #1234567" className="um-form-input-mock" style={{ marginBottom: '8px' }} />
@@ -1081,8 +1091,8 @@ function UserManual() {
                 {/* polygon section */}
                 <div className="form-modal-polygon-section">
                   <button type="button" className="location_button" style={{ marginBottom: 0 }}>
-                    <FontAwesomeIcon icon={faDrawPolygon} style={{ marginRight: '6px' }} />
-                    Draw Polygon on Map
+                    <FontAwesomeIcon icon={faMap} style={{ marginRight: '6px' }} />
+                    Redraw Polygon
                   </button>
                   <div className="form-modal-polygon-summary">
                     <FontAwesomeIcon icon={faCircleCheck} className="form-modal-polygon-check" />
@@ -1109,12 +1119,12 @@ function UserManual() {
                 </div>
                 <div className="form-modal-polygon-section">
                   <button type="button" className="location_button" style={{ marginBottom: 0 }}>
-                    <FontAwesomeIcon icon={faImage} style={{ marginRight: '6px' }} />
-                    Add Image to Map
+                    <FontAwesomeIcon icon={faMap} style={{ marginRight: '6px' }} />
+                    Edit Image Placement
                   </button>
                   <div className="form-modal-polygon-summary">
                     <FontAwesomeIcon icon={faCircleCheck} className="form-modal-polygon-check" />
-                    Overlay saved: 4 corners
+                    1 image placed
                   </div>
                 </div>
               </div>
@@ -1143,6 +1153,7 @@ function UserManual() {
             <div className="um-feature-info">
               <p className="um-feature-title"><ManualText sectionId="add-card" blockId="add-card-018" onNavigate={navTo} /></p>
               <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-019" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-upload-help" onNavigate={navTo} /></p>
             </div>
           </div>
 
@@ -1151,7 +1162,10 @@ function UserManual() {
             <div className="um-feature-demo" data-manual-example="add-card-example-10">
               <div className="um-isolated-demo" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '8px' }}>
                 <button type="button" className="location_button" style={{ pointerEvents: 'none', marginBottom: 0 }}>
-                  + Link ArcGIS Service / Layer
+                  <FontAwesomeIcon icon={faLink} aria-hidden="true" />Link ArcGIS Service / Layer
+                </button>
+                <button type="button" className="location_button" disabled>
+                  <FontAwesomeIcon icon={faLayerGroup} aria-hidden="true" />Link Custom Layer
                 </button>
                 <div className="form-modal-file-list" style={{ width: '100%' }}>
                   <div className="form-modal-file-item" style={{ pointerEvents: 'none' }}>

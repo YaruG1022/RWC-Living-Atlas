@@ -24,13 +24,13 @@ const ONBOARDING_STEPS = [
     {
         selector: '.project-draft-notice',
         title: 'Save a draft',
-        description: 'Changes autosave in this tab until you sign out or close it. Choose Save draft to leave, then Add Project and Resume draft to return. Select files and images again.',
+        description: 'Choose Save draft, then return through Add Project → Resume draft in this tab. Reselect files and images. Closing the tab, switching accounts or signing out clears your draft.',
         placement: 'left',
     },
     {
         selector: '[data-onboarding-target="create-card-location-tabs"]',
         title: 'Location Type Tabs',
-        description: 'Choose between Single Point, Polygon Area, and Image Overlay to define project location behavior.',
+        description: 'Single Point supports one or more sampling sites. Choose Add Points on Map, then Edit Points on Map to adjust them. Use Polygon Area for a boundary or Image Overlay for a map image.',
         placement: 'left',
     },
     {
@@ -54,7 +54,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="create-card-submit-actions"]',
         title: 'Submit and Cancel',
-        description: 'Submit takes you to the first field that needs attention. After creation, images upload one at a time. If an upload fails, choose Retry remaining images.',
+        description: 'Submit takes you to the first field that needs attention. Cancel lets you discard the draft. Once the project exists, use Retry remaining images to finish failed uploads.',
         placement: 'left',
     },
 ];

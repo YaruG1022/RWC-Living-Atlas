@@ -245,7 +245,7 @@
         },
         {
           "type": "text",
-          "text": " in the avatar menu to see accounts previously used in this browser. Select an account to sign in as that user. If the selected account uses two-factor authentication, enter the code sent to its email to finish switching. If switching fails or credentials have changed, log in again. Use the page's add-account option to open Login for another account."
+          "text": " in the avatar menu to see accounts previously used in this browser. Finish any new project first. Switching accounts clears the draft in this tab. Select an account to sign in as that user. If the selected account uses two-factor authentication, enter the code sent to its email to finish switching. If switching fails or credentials have changed, log in again. Use the page's add-account option to open Login for another account."
         }
       ]
     },
@@ -312,7 +312,7 @@
       "content": [
         {
           "type": "text",
-          "text": "To temporarily block access, choose Suspend and confirm with Suspend account. This ends active sessions and prevents sign-in while preserving projects, comments and the user's role. You cannot suspend your own account. Choose Resume and confirm with Resume account to let the user sign in again. To change permissions, choose "
+          "text": "To temporarily block access, choose Suspend and confirm with Suspend account. This ends active sessions and prevents sign-in while preserving projects, comments and the user's role. You cannot suspend your own account. Choose Resume and confirm with Resume account. The user must sign in again. Previous sessions stay closed. To change permissions, choose "
         },
         {
           "type": "strong",
@@ -364,7 +364,7 @@
         },
         {
           "type": "text",
-          "text": ", and confirm deletion. Delete is disabled for admins. Reassign or remove owned projects first. Deleting an account also removes its comments."
+          "text": ", and confirm deletion. Delete is disabled for admins and blocked while the user owns projects. Contact the creator before deleting their account. Only the creator can remove a private project. Deleting an account also removes its comments."
         }
       ]
     },

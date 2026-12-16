@@ -23,7 +23,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-toolbar"]',
         title: 'Top Toolbar',
-        description: 'Open Comments to read the discussion. Sign in to post. Owners and administrators can moderate public projects. Only the creator can access a private project.',
+        description: 'Open Comments to read the discussion. Sign in and choose Post comment to contribute. On public projects, the creator and admins can delete comments. Only the creator can open a private discussion.',
         placement: 'bottom',
         scrollTo: '[data-onboarding-target="learn-more-toolbar"]',
     },
@@ -51,7 +51,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-text-area"]',
         title: 'Edit Mode - Fields Editing',
-        description: 'Contact Email does not change ownership. Review Visibility before saving. Private limits access to the creator. Public lets anyone view the project, including its location, images and files.',
+        description: 'Press Enter to add a tag and × to remove it. Contact Email does not change ownership. Check Visibility before saving. Public shares locations and files with everyone. Private limits access to the creator.',
         placement: 'left',
         scrollTo: '[data-onboarding-target="learn-more-text-area"]',
     },

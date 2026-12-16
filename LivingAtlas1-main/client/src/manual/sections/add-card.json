@@ -168,7 +168,7 @@
       "content": [
         {
           "type": "text",
-          "text": "As you edit, the form saves one draft in this browser tab. Choose Save draft to close the form. Open Add Project in the same tab and select Resume draft. Starting from the map offers Resume with new location, which replaces the saved location. Signing out or closing the tab clears the draft."
+          "text": "The form saves one new project draft in this tab. Select Save draft to leave. Return through Add Project and choose Resume draft. If you start from the map, Resume with new location replaces the saved location. Creating the project clears the draft, even if some images still need to upload. Closing the tab, switching accounts, signing out or losing your sign-in also clears it."
         }
       ]
     },
@@ -430,7 +430,7 @@
         },
         {
           "type": "text",
-          "text": " to click on the map and confirm a lat/lng coordinate, or enter coordinates manually. Choose"
+          "text": " for one or more sampling sites. Enter latitude and longitude for a single site, or select Add Points on Map to place several. Use Edit Points on Map to adjust coordinates or change each site's icon. Choose"
         },
         {
           "type": "text",
@@ -460,7 +460,7 @@
         },
         {
           "type": "text",
-          "text": " to place a PNG on the map with move/rotate/resize support. For polygon/image modes, centroid is stored as the project's primary location. Location is required for project submission."
+          "text": " to position an image on the map. A location is required. For a polygon or image, the center of the shape serves as the primary location."
         }
       ]
     },
@@ -624,7 +624,7 @@
         },
         {
           "type": "text",
-          "text": "to upload and place a supported image (PNG, JPG/JPEG, GIF, or WebP). After placement, use move/rotate/resize and click"
+          "text": " to place a PNG, JPG, JPEG, GIF or WebP file. Move, rotate or resize the image, then click"
         },
         {
           "type": "strong",
@@ -637,7 +637,7 @@
         },
         {
           "type": "text",
-          "text": ". The form stores four corner vertices and shows a saved summary."
+          "text": ". Check the image count and choose Edit Image Placement to adjust the corners."
         }
       ]
     },
@@ -658,7 +658,17 @@
       "content": [
         {
           "type": "text",
-          "text": "Upload one or more PNG, JPG, GIF, WebP or BMP images, up to 50 MiB and 160 megapixels each (BMPs: up to 40 MP). Originals are kept, and smaller display images are prepared automatically. Use Adjust framing to drag, zoom, or show the full image. Uploads run one at a time with progress; retry failed images without uploading completed ones or creating another project. The first image becomes the project's thumbnail for point/polygon projects. For image-overlay projects, the map representation image is managed separately, and these images are used for the Learn More gallery. Upload supporting files (PDFs, spreadsheets, etc., max 5 MB each) that viewers can download from the Project Detail View."
+          "text": "Upload one or more PNG, JPG, GIF, WebP or BMP images, up to 50 MiB and 160 megapixels each (BMPs: up to 40 MP). Originals are kept, and smaller display images are prepared automatically. Use Adjust framing to drag, zoom, or show the full image. The first image is the cover for points and polygons. An overlay uses a separate map image. Viewers can download supporting files up to 5 MB each."
+        }
+      ]
+    },
+    {
+      "id": "add-card-upload-help",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "If private storage is unavailable before creation, keep Private selected, save your draft and contact the Atlas team. If the project was created but photos failed, keep the form open and choose Retry remaining images. Completed uploads are kept. If you already closed the form, open the existing project and choose Edit to add missing images."
         }
       ]
     },
@@ -668,7 +678,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Linked ArcGIS Services"
+          "text": "Linked ArcGIS Services and Custom Layers"
         }
       ],
       "role": "feature-title"
@@ -690,13 +700,13 @@
           "content": [
             {
               "type": "text",
-              "text": "+ Link ArcGIS Service / Layer"
+              "text": "Link ArcGIS Service / Layer"
             }
           ]
         },
         {
           "type": "text",
-          "text": " to open the ArcGIS picker and browse by state. Linked items appear in the Project Detail View and can be toggled directly on the map from there. Multiple links can be added."
+          "text": " to browse by state. Choose Link Custom Layer to add a layer from your own library. Anyone who can open the project can view the linked data, even if you hide it on your map. If a link fails, open the saved project, choose Edit and add the missing link."
         }
       ]
     },

@@ -132,7 +132,7 @@
         },
         {
           "type": "text",
-          "text": " (speech bubbles) — anyone can read public project comments. Sign in to post up to 2,000 characters. The newest comments appear first. Project owners and administrators can delete comments on public projects. Only the creator can access a private discussion. Choose Back to project to return to the details."
+          "text": " (speech bubbles) — anyone can read a public discussion. Sign in, write up to 2,000 characters and choose Post comment. Newest comments appear first. Use Load older comments to see earlier posts. The project creator and administrators can select the trash icon and confirm Delete comment on a public project. Only the creator can access a private discussion. Choose Back to project to return. If you have an unposted comment, choose Cancel to keep writing or Discard to leave."
         },
         {
           "type": "break"

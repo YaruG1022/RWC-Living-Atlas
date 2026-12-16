@@ -54,7 +54,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Opens the project creation form so you can add a new dataset entry to the atlas. You must be logged in to use this button; if you are not, a prompt will appear asking you to sign in first."
+          "text": "Sign in and choose Add Project to start a project. If you saved a draft in this tab, choose Resume draft to keep working or Start over to discard it."
         }
       ]
     },

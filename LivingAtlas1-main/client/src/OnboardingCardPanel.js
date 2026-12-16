@@ -43,7 +43,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="onboarding-single-card-actions"]',
         title: 'Project Actions',
-        description: 'Sign in to save favorites with the heart icon. Use the map control to locate a project. Pinned projects appear first in the order you pinned them. Unpinning and pinning again moves a project to the end of the pinned group.',
+        description: 'Sign in to save a favorite with the heart or pin a project with the thumbtack. In list view, open More options for Favorite or Pin to top. Favorites follow your account. Pins stay in this browser.',
         placement: 'left',
         requiresCard: true,
     },

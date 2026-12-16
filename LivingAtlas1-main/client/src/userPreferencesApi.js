@@ -20,7 +20,7 @@ export async function saveUserPreferences(email, preferencesPatch) {
   const response = await api.post('/user_preferences', {
     email,
     preferences: preferencesPatch,
-  });
+  }, { skipRetry: true });
 
   return response?.data || null;
 }

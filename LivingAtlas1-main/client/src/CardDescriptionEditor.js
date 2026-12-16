@@ -1,4 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 import api from './api';
 import { prepareImagePreview } from './imageUploads';
 import RichTextEditor from './RichTextEditor';
@@ -179,6 +181,7 @@ export default function CardDescriptionEditor({
             <div className="card-description-heading">
                 <strong id={labelId}>Description{optional ? ' (optional)' : ''}</strong>
                 <button className="card-description-button" type="button" disabled={disabled || isGenerating} onClick={generate}>
+                    <FontAwesomeIcon icon={faWandMagicSparkles} aria-hidden="true" />
                     {isGenerating ? 'Generating…' : 'Generate with AI'}
                 </button>
             </div>

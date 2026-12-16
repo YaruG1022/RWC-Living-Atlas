@@ -1,3 +1,4 @@
+import { ProjectImage } from './projectMedia';
 import React, { useEffect, useState } from 'react';
 import { MarkerIconGlyph, MARKER_ICON_COLOR } from './markerIcons';
 import { projectRepresentation, imageCornerTransform, validCoordinate, LINE_DASHES } from './representationGeometry';
@@ -35,7 +36,7 @@ export default function RepresentationPreview({ data, imageSrc, onLocate }) {
                 return <polygon key={ring} points={ringPoints.map(point => `${point.x},${point.y}`).join(' ')} fill={color} fillOpacity={opacity(style.fillOpacity ?? data.polygon_fill_opacity, 0.2)} stroke={color} strokeWidth="2" strokeDasharray={LINE_DASHES[style.lineStyle || data.polygon_line_style || 'solid']} />;
             })}
             {isImage && imageMatrix && imageSrc && !imageFailed && <foreignObject x="0" y="0" width="320" height="180">
-                <img className="representation-image" src={imageSrc} alt="" style={{ transform: `matrix3d(${imageMatrix.join(',')})` }} onError={() => setImageFailed(true)} />
+                <ProjectImage className="representation-image" src={imageSrc} alt="" style={{ transform: `matrix3d(${imageMatrix.join(',')})` }} onError={() => setImageFailed(true)} />
             </foreignObject>}
             {isImage && points.length === 4 && <polygon points={points.map(point => `${point.x},${point.y}`).join(' ')} fill="none" stroke="#64748b" strokeWidth="1" strokeDasharray="3 3" />}
             {type === 'point' && points.map((point, index) => <foreignObject key={index} x={point.x - 20} y={point.y - 20} width="40" height="40">

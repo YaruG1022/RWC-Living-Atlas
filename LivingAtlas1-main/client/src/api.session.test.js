@@ -16,7 +16,7 @@ test('sends the active session only to protected first-party routes', async () =
     const deletion = await api.delete('/deleteCard', { params: { card_id: 17 } });
     expect(deletion.config.headers.get('Authorization')).toBe(`Bearer ${token}`);
     expect(deletion.config.params).toEqual({ card_id: 17 });
-    const publicRequest = await api.get('/allCards');
+    const publicRequest = await api.get('/cards/summary');
     expect(publicRequest.config.headers.get('Authorization')).toBeUndefined();
     const otherOrigin = await api.delete('/deleteCard', { baseURL: 'https://fixture.example.invalid' });
     expect(otherOrigin.config.headers.get('Authorization')).toBeUndefined();
@@ -26,6 +26,36 @@ test('sends the active session only to protected first-party routes', async () =
     expect(enrollment.config.headers.get('Authorization')).toBe(`Bearer ${token}`);
     const resend = await api.post('/account/two-factor/resend', {});
     expect(resend.config.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    const suspension = await api.post('/set_user_suspension', {});
+    expect(suspension.config.headers.get('Authorization')).toBe(`Bearer ${token}`);
+});
+
+test('only first-party card comment routes receive the active session', async () => {
+    for (const url of ['/cards/12/comments?before_id=5', '/cards/12/comments/8']) {
+        expect((await api.get(url)).config.headers.get('Authorization')).toBe(`Bearer ${token}`);
+        expect((await api.get(url, { baseURL: 'https://fixture.example.invalid' })).config.headers.get('Authorization')).toBeUndefined();
+    }
+    expect((await api.get('/cards/12/comments/other')).config.headers.get('Authorization')).toBeUndefined();
+});
+
+const personalRequests = [
+    ['get', '/allCards'], ['get', '/allCardsByTag'], ['get', '/searchBar'], ['get', '/getMarkers'],
+    ['get', '/card/8'], ['get', '/cardImages/8'], ['get', '/cardImageProxy/9'], ['get', '/downloadFile?fileID=3'],
+    ['get', '/imageUrlProxy'], ['post', '/uploadCardImage'], ['delete', '/deleteCardImage/8'], ['delete', '/deleteFile'],
+    ['get', '/cardArcGISLinks/public-custom-layer/42'], ['get', '/arcgis/custom-layers/geojson'],
+    ['post', '/updateUsername'], ['post', '/updateBio'], ['post', '/uploadProfileImage'],
+    ['get', '/user_preferences'], ['post', '/user_preferences'],
+    ['post', '/bookmarkCard'], ['post', '/unbookmarkCard'], ['get', '/getBookmarkedCards'],
+];
+
+test.each(personalRequests)('%s %s only sends the session to the configured backend for this account', async (method, url) => {
+    const local = await api({ method, url });
+    expect(local.config.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    const external = await api({ method, url, baseURL: 'https://other.example.invalid' });
+    expect(external.config.headers.get('Authorization')).toBeUndefined();
+    localStorage.setItem('email', 'different@example.invalid');
+    const otherTab = await api({ method, url });
+    expect(otherTab.config.headers.get('Authorization')).toBeUndefined();
 });
 
 test('a mismatched tab account never sends a stale session for deletion', async () => {
@@ -37,7 +67,12 @@ test('a mismatched tab account never sends a stale session for deletion', async 
 });
 
 test.each([
+    ...personalRequests,
     ['post', '/uploadForm'],
+    ['post', '/list_database'],
+    ['post', '/set_user_suspension'],
+    ['post', '/cards/12/comments'],
+    ['delete', '/cards/12/comments/8'],
     ['delete', '/deleteCard'],
     ['post', '/session/heartbeat'],
 ])('a 401 from %s %s invalidates the session sent by that request', async (method, url) => {

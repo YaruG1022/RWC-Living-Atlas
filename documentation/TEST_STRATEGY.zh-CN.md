@@ -74,6 +74,19 @@ flowchart TD
 
 本地界面验证（UI verification）：2026-11-16 完成内置图层（built-in layer）样式统一和应用内弹窗（in-app dialog）检查，覆盖取消、名称校验（validation）、消息队列（message queue）、嵌套弹窗（nested dialog）、键盘隔离（keyboard isolation）与焦点恢复（focus restoration）。相关组件测试（component test）共 99 项通过，详情及首次失败记录见[本轮证据](reviews/layer-style-app-dialogs/README.md)。
 
+### 账户与卡片功能验证（2026-12-16）
+
+| 场景 | 判定依据 | 本地证据 |
+|---|---|---|
+| 暂停和恢复 | 两个旧会话（sessions）均失效，恢复后重新登录，内容保留 | [账户与留言验证](reviews/account-suspension-card-comments/README.md) |
+| 个人资料、偏好和书签 | 仅本人能保存，偏好与书签仅本人可读。访客和失效会话（sessions）收到 `401`，冒用他人身份收到 `403`。改名后书签保留 | [本地核验](reviews/account-suspension-card-comments/README.md) · [个人资料](../LivingAtlas1-main/backend/tests/test_profile_writes.py) · [书签](../LivingAtlas1-main/backend/tests/test_bookmarks.py) |
+| 卡片留言 | 访客可读公开留言，登录后可发，公开卡片由拥有者和管理员管理，私有卡片仅创建者可访问 | [留言权限测试（permission tests）](../LivingAtlas1-main/backend/tests/test_card_comments.py) |
+| 创建和编辑卡片 | 标签（tags）支持回车、逗号、移除和保存。位置提示在窄屏可读 | [界面验证（interface verification）](reviews/account-suspension-card-comments/README.md) |
+| 私有项目 | 搜索、地图、标签（tags）、个人页、图片、文件、留言和关联图层（layers）统一按创建者身份授权，改回私有后访客访问失效 | [四种身份与文件验证](reviews/project-privacy-phase-one/README.md) |
+| 草稿与发布 | 刷新后可恢复本标签页（tab）的新建草稿，切换账户及退出登录会清除草稿，文件需重新选择 | [创建表单测试（form tests）](../LivingAtlas1-main/client/src/FormModal.drafts.test.js) |
+| 项目查找与预览 | 显示筛选后的数量，区分范围外、零匹配与请求失败。无图卡片使用研究区示意图 | [结果测试（results tests）](../LivingAtlas1-main/client/src/Content2.results.test.js) · [浏览器验证（browser verification）](reviews/project-privacy-phase-one/README.md) |
+| 手册与更新记录 | 手册示例在 390、730 和 1440 像素宽度可见，12/12 弹窗和历史页的分组与正文一致 | [合并前验证](reviews/project-privacy-phase-one/README.md) · [两处更新记录测试](../LivingAtlas1-main/client/src/Changelog.test.js) |
+
 ## 5. 下一阶段测试矩阵
 
 | 类型 | 优先级 | 候选场景与可判定结果 | 推荐自动化层 |

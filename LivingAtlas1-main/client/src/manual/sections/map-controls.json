@@ -83,7 +83,7 @@
         },
         {
           "type": "text",
-          "text": " coordinates to fly the map to that location. Results are highlighted with a green marker. After selecting a result the visible card list is filtered to the new viewport bounds."
+          "text": " coordinates to fly the map to that location. A green marker highlights the result. Use In View in Projects to narrow the list to the area on screen. With All selected, the list includes matches outside the map view."
         }
       ]
     },

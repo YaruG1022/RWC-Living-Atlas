@@ -6,7 +6,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="create-card-modal-root"]',
         title: 'Create Project Modal',
-        description: 'Create a project with metadata, location and optional media. Contact Email may belong to another person; it does not change the account that owns the project.',
+        description: 'Add project details, a location and optional media. Contact Email can belong to someone else without changing ownership. In Tags, press Enter or a comma to add each tag. Use × to remove it.',
         placement: 'left',
     },
     {
@@ -16,9 +16,21 @@ const ONBOARDING_STEPS = [
         placement: 'left',
     },
     {
+        selector: '#project-visibility',
+        title: 'Who can see this project?',
+        description: 'Public shares the location, contact email, photos, files and linked layers with everyone. Choose Private to keep the project visible only to you. Check your choice beside Submit.',
+        placement: 'left',
+    },
+    {
+        selector: '.project-draft-notice',
+        title: 'Save a draft',
+        description: 'Choose Save draft, then return through Add Project → Resume draft in this tab. Reselect files and images. Closing the tab, switching accounts or signing out clears your draft.',
+        placement: 'left',
+    },
+    {
         selector: '[data-onboarding-target="create-card-location-tabs"]',
         title: 'Location Type Tabs',
-        description: 'Choose between Single Point, Polygon Area, and Image Overlay to define project location behavior.',
+        description: 'Single Point supports one or more sampling sites. Choose Add Points on Map, then Edit Points on Map to adjust them. Use Polygon Area for a boundary or Image Overlay for a map image.',
         placement: 'left',
     },
     {
@@ -42,7 +54,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="create-card-submit-actions"]',
         title: 'Submit and Cancel',
-        description: 'Submit creates the project, then uploads gallery images one at a time with progress. If an image fails, Retry remaining images keeps the created project and completed uploads. Review the error before retrying.',
+        description: 'Submit takes you to the first field that needs attention. Cancel lets you discard the draft. Once the project exists, use Retry remaining images to finish failed uploads.',
         placement: 'left',
     },
 ];

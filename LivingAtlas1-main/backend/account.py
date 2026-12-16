@@ -11,6 +11,7 @@ from database import conn, cur, get_request_connection, release_request_connecti
 from pydantic import BaseModel, Field, StrictBool
 from typing import Dict, Any
 from contextlib import contextmanager
+from project_reads import list_projects
 import json
 import logging
 import psycopg2
@@ -29,7 +30,8 @@ from email_two_factor import (
 )
 from sessions import (
     PRESENCE_WINDOW_SECONDS, bearer_token, consume_reset_token, hash_password, invalid_session, issue_token,
-    optional_bearer_token, record_session_presence, require_account, require_admin, revoke_session, revoke_user_sessions,
+    optional_bearer_token, record_session_presence, require_account, require_admin, require_write_account,
+    revoke_session, revoke_user_sessions,
 )
 
 # Email provider credentials must be configured in the environment.
@@ -66,16 +68,23 @@ class FeedbackRequest(BaseModel):
     message: str
 
 
-class UserPreferencesUpsertRequest(BaseModel):
-    email: str
-    preferences: Dict[str, Any] = {}
+class ProfileWriteRequest(BaseModel):
+    # Older clients include this as an account consistency check only.
+    email: str | None = None
 
-class UpdateUsernameRequest(BaseModel):
-    email: str
-    new_username: str
+    class Config:
+        extra = "forbid"
 
-class UpdateBioRequest(BaseModel):
-    email: str
+
+class UserPreferencesUpsertRequest(ProfileWriteRequest):
+    preferences: Dict[str, Any] = Field(default_factory=dict)
+
+
+class UpdateUsernameRequest(ProfileWriteRequest):
+    new_username: str = Field(max_length=255)
+
+
+class UpdateBioRequest(ProfileWriteRequest):
     bio: str
 
 BIO_MAX_LENGTH = 300
@@ -248,54 +257,22 @@ async def send_signup_notification_endpoint(request: SignupNotificationRequest):
 
 
 @account_router.get("/user_preferences")
-def get_user_preferences(email: str):
-    try:
-        if not email:
-            raise HTTPException(status_code=400, detail="Email is required")
-
-        cur.execute("SELECT preferences FROM user_preferences WHERE user_email = %s", (email,))
-        row = cur.fetchone()
-
-        if not row or row[0] is None:
-            conn.commit()
-            return {"email": email, "preferences": {}}
-
-        preferences = row[0]
-        if isinstance(preferences, str):
-            preferences = json.loads(preferences)
-
-        if not isinstance(preferences, dict):
-            preferences = {}
-
-        conn.commit()
-        return {"email": email, "preferences": preferences}
-    except HTTPException:
-        raise
-    except Exception as e:
-        try:
-            conn.rollback()
-        except Exception:
-            pass
-        return {"error": str(e)}
+def get_user_preferences(response: Response, email: str | None = None, token: str = Depends(bearer_token)):
+    response.headers["Cache-Control"] = "private, no-store"
+    with account_management_cursor() as cursor:
+        _, account_email, _ = require_account(cursor, token)
+        if email is not None and email != account_email:
+            raise HTTPException(403, "You can only read your own preferences.")
+        cursor.execute("SELECT preferences FROM user_preferences WHERE user_email = %s", (account_email,))
+        row = cursor.fetchone()
+        return {"email": account_email, "preferences": row[0] if row and isinstance(row[0], dict) else {}}
 
 
 @account_router.post("/user_preferences")
-async def upsert_user_preferences(payload: UserPreferencesUpsertRequest):
-    try:
-        email = (payload.email or '').strip()
-        if not email:
-            raise HTTPException(status_code=400, detail="Email is required")
-
-        preferences = payload.preferences or {}
-        if not isinstance(preferences, dict):
-            raise HTTPException(status_code=400, detail="preferences must be an object")
-
-        # Validate user exists
-        cur.execute("SELECT 1 FROM users WHERE email = %s", (email,))
-        if cur.fetchone() is None:
-            raise HTTPException(status_code=404, detail="User not found")
-
-        cur.execute(
+def upsert_user_preferences(payload: UserPreferencesUpsertRequest, token: str = Depends(bearer_token)):
+    with account_management_cursor() as cursor:
+        _, email, _ = require_write_account(cursor, token, email=payload.email)
+        cursor.execute(
             """
             INSERT INTO user_preferences (user_email, preferences, created_at, updated_at)
             VALUES (%s, %s::jsonb, NOW(), NOW())
@@ -304,26 +281,20 @@ async def upsert_user_preferences(payload: UserPreferencesUpsertRequest):
                 updated_at = NOW()
             RETURNING preferences
             """,
-            (email, json.dumps(preferences))
+            (email, json.dumps(payload.preferences)),
         )
-        row = cur.fetchone()
-        conn.commit()
-
-        merged_preferences = row[0] if row else {}
-        if isinstance(merged_preferences, str):
-            merged_preferences = json.loads(merged_preferences)
-
-        return {"success": True, "email": email, "preferences": merged_preferences}
-    except HTTPException:
-        raise
-    except Exception as e:
-        conn.rollback()
-        return {"success": False, "error": str(e)}
+        merged = cursor.fetchone()[0]
+    return {"success": True, "email": email, "preferences": merged}
 
 
 class UserRoleUpdateRequest(BaseModel):
     email: str
     is_admin: StrictBool
+
+
+class UserSuspensionRequest(BaseModel):
+    email: str
+    is_suspended: StrictBool
 
 
 @contextmanager
@@ -361,7 +332,7 @@ def list_database(token: str = Depends(bearer_token)):
                        ) THEN 'online'
                        WHEN u.PresenceObserved THEN 'offline'
                        ELSE 'unknown'
-                   END
+                   END, u.Is_Suspended
             FROM Users u
             """,
             (PRESENCE_WINDOW_SECONDS,),
@@ -375,6 +346,7 @@ def list_database(token: str = Depends(bearer_token)):
                 "created_at": row[3],
                 "last_online_at": row[4],
                 "presence_status": row[5],
+                "is_suspended": row[6],
             }
             for row in rows
         ]}
@@ -412,16 +384,38 @@ def edit_user_role(user_info: UserRoleUpdateRequest, token: str = Depends(bearer
         # Serialize role changes so concurrent requests cannot demote every admin.
         cursor.execute("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
         require_admin(cursor, token)
-        cursor.execute("SELECT COALESCE(is_admin, false) FROM users WHERE email = %s", (user_info.email,))
+        cursor.execute("SELECT is_admin AND NOT is_suspended FROM users WHERE email = %s", (user_info.email,))
         row = cursor.fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="User not found")
         if row[0] and not user_info.is_admin:
-            cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin = TRUE")
+            cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin AND NOT is_suspended")
             if cursor.fetchone()[0] <= 1:
                 raise HTTPException(status_code=409, detail="The last admin must keep the Admin role. Promote another user first.")
         cursor.execute("UPDATE users SET is_admin = %s WHERE email = %s", (user_info.is_admin, user_info.email))
     return {"success": True, "message": "User role updated successfully."}
+
+
+@account_router.post("/set_user_suspension")
+def set_user_suspension(request: UserSuspensionRequest, token: str = Depends(bearer_token)):
+    with account_management_cursor() as cursor:
+        require_admin(cursor, token)
+        # Serialize with role changes and sign-in. The acting admin must still be
+        # active after the lock, so two admins cannot suspend each other.
+        cursor.execute("LOCK TABLE Users IN SHARE ROW EXCLUSIVE MODE")
+        admin_id, _, _ = require_admin(cursor, token)
+        cursor.execute("SELECT UserID FROM Users WHERE Email = %s FOR UPDATE", (request.email,))
+        target = cursor.fetchone()
+        if target is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        user_id = target[0]
+        if user_id == admin_id and request.is_suspended:
+            raise HTTPException(status_code=409, detail="You cannot suspend your own account.")
+        cursor.execute("UPDATE Users SET Is_Suspended = %s WHERE UserID = %s", (request.is_suspended, user_id))
+        if request.is_suspended:
+            clear_challenges(cursor, user_id)
+            revoke_user_sessions(cursor, user_id)
+    return {"success": True, "is_suspended": request.is_suspended}
 
 
 @account_router.post("/delete_user/{email}")
@@ -451,7 +445,7 @@ def deny_request(email: str, token: str = Depends(bearer_token)):
 @account_router.post("/forgot-password")
 def forgot_password(request: ForgotPasswordRequest, background_tasks: BackgroundTasks):
     with account_management_cursor() as cursor:
-        cursor.execute("SELECT UserID, Email FROM Users WHERE Email = %s FOR UPDATE", (request.email,))
+        cursor.execute("SELECT UserID, Email FROM Users WHERE Email = %s AND NOT Is_Suspended FOR UPDATE", (request.email,))
         account = cursor.fetchone()
         if account:
             token = issue_token(cursor, account[0], purpose="password_reset")
@@ -510,7 +504,8 @@ def verify_login(cursor, email, password):
     cursor.execute("LOCK TABLE Users IN ROW EXCLUSIVE MODE")
     cursor.execute(
         """
-        SELECT UserID, Username, Email, COALESCE(Is_Admin, FALSE), Salt, HashedPassword, EmailTwoFactorEnabled
+        SELECT UserID, Username, Email, COALESCE(Is_Admin, FALSE), Salt, HashedPassword,
+               EmailTwoFactorEnabled, Is_Suspended
         FROM Users WHERE Email = %s FOR UPDATE
         """,
         (email,),
@@ -518,6 +513,11 @@ def verify_login(cursor, email, password):
     account = cursor.fetchone()
     if account is None or not compare_digest(hash_password(password, account[4]), account[5]):
         return None
+    if account[7]:
+        raise HTTPException(
+            status_code=403, detail="Your account is suspended. Contact an administrator for help.",
+            headers={"Cache-Control": "no-store"},
+        )
     return (*account[:4], account[6])
 
 
@@ -587,6 +587,7 @@ def lock_login_challenge_account(cursor, challenge_id):
         SELECT u.UserID, u.Username, u.Email, COALESCE(u.Is_Admin, FALSE)
         FROM EmailTwoFactorChallenges c JOIN Users u ON u.UserID = c.UserID
         WHERE c.ChallengeHash = %s AND c.Purpose = 'login' AND u.EmailTwoFactorEnabled
+          AND NOT u.Is_Suspended
         FOR UPDATE OF u
         """,
         (challenge_hash(challenge_id),),
@@ -778,146 +779,96 @@ async def signup_data(
 
 
 @account_router.get("/getProfileImage")
-async def get_profile_image(email: str):
-    try:
-        cur.execute("SELECT profile_image FROM users WHERE email = %s", (email,))
-        row = cur.fetchone()
+def get_profile_image(email: str):
+    with account_management_cursor() as cursor:
+        cursor.execute("SELECT profile_image FROM Users WHERE Email = %s", (email,))
+        row = cursor.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="User not found")
         return {"success": True, "profile_image": row[0] or ""}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 @account_router.post("/uploadProfileImage")
-async def upload_profile_image(email: str = Form(...), image: UploadFile = File(...)):
+def upload_profile_image(
+    image: UploadFile = File(...), email: str | None = Form(None), token: str = Depends(bearer_token),
+):
+    # Reject invalid sessions before storage work. Do not hold a user lock or a
+    # pooled connection while decoding the image or contacting the storage service.
+    with account_management_cursor() as cursor:
+        require_write_account(cursor, token, email=email)
+
+    from endpoint_files.images import azure_storage, save_image_asset
     try:
-        cur.execute("SELECT username FROM users WHERE email = %s", (email,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="User not found")
-
-        from endpoint_files.images import save_uploaded_file
-        image_url = save_uploaded_file(image)
-
-        cur.execute("UPDATE users SET profile_image = %s WHERE email = %s", (image_url, email))
-        conn.commit()
-        return {"success": True, "message": "Profile image updated.", "profile_image": image_url}
+        asset = save_image_asset(image)
     except HTTPException:
         raise
-    except Exception as e:
-        conn.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=500, detail="Unable to upload the profile image.") from None
+
+    update_finished = False
+    try:
+        with account_management_cursor() as cursor:
+            # The user could have been suspended or signed out during upload.
+            user_id, _, _ = require_write_account(cursor, token, email=email)
+            cursor.execute("UPDATE Users SET profile_image = %s WHERE UserID = %s", (asset["url"], user_id))
+            update_finished = True
+    except Exception:
+        # A lost commit acknowledgement leaves the outcome unknown. Never remove
+        # an image that may already be referenced by the saved profile.
+        if update_finished:
+            raise
+        for url in (asset["url"], asset["original_url"]):
+            try:
+                azure_storage.delete_from_url(url)
+            except Exception:
+                logger.warning("Could not remove an uncommitted profile image")
+        raise
+    return {"success": True, "message": "Profile image updated.", "profile_image": asset["url"]}
 
 
 @account_router.get("/getBio")
-async def get_bio(email: str):
-    try:
-        cur.execute("SELECT bio FROM users WHERE email = %s", (email,))
-        row = cur.fetchone()
+def get_bio(email: str):
+    with account_management_cursor() as cursor:
+        cursor.execute("SELECT bio FROM Users WHERE Email = %s", (email,))
+        row = cursor.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="User not found")
         return {"success": True, "bio": row[0] or ""}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 @account_router.post("/updateBio")
-async def update_bio(request: UpdateBioRequest):
-    try:
+def update_bio(request: UpdateBioRequest, token: str = Depends(bearer_token)):
+    with account_management_cursor() as cursor:
+        user_id, _, _ = require_write_account(cursor, token, email=request.email)
         if len(request.bio) > BIO_MAX_LENGTH:
             raise HTTPException(status_code=400, detail=f"Bio must be {BIO_MAX_LENGTH} characters or less.")
-        cur.execute("SELECT username FROM users WHERE email = %s", (request.email,))
-        if not cur.fetchone():
-            raise HTTPException(status_code=404, detail="User not found")
-        cur.execute("UPDATE users SET bio = %s WHERE email = %s", (request.bio, request.email))
-        conn.commit()
-        return {"success": True, "message": "Bio updated successfully.", "bio": request.bio}
-    except HTTPException:
-        raise
-    except Exception as e:
-        conn.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        cursor.execute("UPDATE Users SET bio = %s WHERE UserID = %s", (request.bio, user_id))
+    return {"success": True, "message": "Bio updated successfully.", "bio": request.bio}
 
 
 @account_router.post("/updateUsername")
-async def update_username(request: UpdateUsernameRequest):
-    try:
-        cur.execute("SELECT username FROM users WHERE email = %s", (request.email,))
-        if not cur.fetchone():
-            raise HTTPException(status_code=404, detail="User not found")
-        cur.execute("UPDATE users SET username = %s WHERE email = %s", (request.new_username, request.email))
-        conn.commit()
-        return {"success": True, "message": "Username updated successfully.", "username": request.new_username}
-    except HTTPException:
-        raise
-    except Exception as e:
-        conn.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+def update_username(request: UpdateUsernameRequest, token: str = Depends(bearer_token)):
+    username = request.new_username.strip()
+    with account_management_cursor() as cursor:
+        user_id, _, _ = require_write_account(cursor, token, email=request.email)
+        if not username:
+            raise HTTPException(status_code=400, detail="Username cannot be empty.")
+        try:
+            cursor.execute("UPDATE Users SET username = %s WHERE UserID = %s", (username, user_id))
+        except psycopg2.errors.UniqueViolation:
+            raise HTTPException(status_code=409, detail="This username is already taken.") from None
+    return {"success": True, "message": "Username updated successfully.", "username": username}
 
 
 @account_router.get("/profileCards")
-def profileCards(username: str):
-    cur.execute("""
-        SELECT 
-            u.Username,
-            u.Email,
-            c.Title,
-            cat.CategoryLabel,
-            c.DatePosted,
-            c.Description,
-            c.Organization,
-            c.Funding,
-            c.Link,
-            STRING_AGG(DISTINCT t.TagLabel, ', ') AS TagLabels,
-            c.Latitude,
-            c.Longitude,
-            c.Thumbnail_Link,
-            -- Multi-image support: aggregate images from CardImages table
-            COALESCE(
-                json_agg(
-                    DISTINCT jsonb_build_object(
-                        'url', ci.ImageURL,
-                        'alt', ci.AltText,
-                        'order', ci.DisplayOrder
-                    )
-                    ORDER BY ci.DisplayOrder ASC
-                ) FILTER (WHERE ci.ImageID IS NOT NULL),
-                '[]'
-            ) AS images,
-            COALESCE(
-                json_agg(
-                    DISTINCT jsonb_build_object(
-                        'fileID', f.FileID,
-                        'filename', f.FileName,
-                        'fileLink', f.FileLink,
-                        'fileEXT', f.FileExtension
-                    )
-                ) FILTER (WHERE f.FileID IS NOT NULL),
-                '[]'
-            ) AS files
-        FROM Cards c
-        INNER JOIN Categories cat ON c.CategoryID = cat.CategoryID
-        LEFT JOIN CardImages ci ON c.CardID = ci.CardID
-        LEFT JOIN Files f ON c.CardID = f.CardID
-        LEFT JOIN CardTags ct ON c.CardID = ct.CardID
-        LEFT JOIN Tags t ON ct.TagID = t.TagID
-        INNER JOIN Users u ON c.UserID = u.UserID
-        WHERE u.Username = %s
-        GROUP BY c.CardID, cat.CategoryLabel, u.Username, u.Email, c.Thumbnail_Link
-        ORDER BY c.CardID DESC;
-    """, (username,))
-
-    rows = cur.fetchall()
-    columns = [
-        "username", "email", "title", "category", "date", "description", "org",
-        "funding", "link", "tags", "latitude", "longitude", "thumbnail_link", "images", "files"
-    ]
-    data = [dict(zip(columns, row)) for row in rows]
-    return {"data": data}
+def profileCards(username: str, response: Response, token=Depends(optional_bearer_token)):
+    result = list_projects(response, token, username=username)
+    # Preserve the profile view's original field names for older clients.
+    for card in result["data"]:
+        for image in card["images"]:
+            image["order"] = image["displayOrder"]
+        for file in card["files"]:
+            file.update(fileID=file["fileid"], fileEXT=file["fileextension"])
+    return result
 
 

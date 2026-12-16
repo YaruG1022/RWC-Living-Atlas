@@ -9,11 +9,12 @@ import os
 import hashlib
 import secrets
 import smtplib
-from fastapi import APIRouter, Form, UploadFile, File
+from fastapi import APIRouter, Form
 from pydantic import BaseModel
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from database import conn, cur
+from account import get_bio, get_profile_image, profileCards, update_bio, update_username, upload_profile_image
 import urllib.parse
 import requests
 
@@ -380,98 +381,12 @@ async def deny_request(email: str):
         return {"success": False, "message": str(e)}
 
 
-
-
-
-class UpdateUsernameRequest(BaseModel):
-    email: str
-    new_username: str
-
-class UpdateBioRequest(BaseModel):
-    email: str
-    bio: str
-
-BIO_MAX_LENGTH = 300
-
-@account_router.get("/getProfileImage")
-async def get_profile_image(email: str):
-    try:
-        cur.execute("SELECT profile_image FROM users WHERE email = %s", (email,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="User not found")
-        return {"success": True, "profile_image": row[0] or ""}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@account_router.post("/uploadProfileImage")
-async def upload_profile_image(email: str = Form(...), image: UploadFile = File(...)):
-    try:
-        cur.execute("SELECT username FROM users WHERE email = %s", (email,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="User not found")
-
-        from endpoint_files.images import save_uploaded_file
-        image_url = save_uploaded_file(image)
-
-        cur.execute("UPDATE users SET profile_image = %s WHERE email = %s", (image_url, email))
-        conn.commit()
-        return {"success": True, "message": "Profile image updated.", "profile_image": image_url}
-    except HTTPException:
-        raise
-    except Exception as e:
-        conn.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
-
-@account_router.get("/getBio")
-async def get_bio(email: str):
-    try:
-        cur.execute("SELECT bio FROM users WHERE email = %s", (email,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="User not found")
-        return {"success": True, "bio": row[0] or ""}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@account_router.post("/updateBio")
-async def update_bio(request: UpdateBioRequest):
-    try:
-        if len(request.bio) > BIO_MAX_LENGTH:
-            raise HTTPException(status_code=400, detail=f"Bio must be {BIO_MAX_LENGTH} characters or less.")
-        cur.execute("SELECT username FROM users WHERE email = %s", (request.email,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="User not found")
-        cur.execute("UPDATE users SET bio = %s WHERE email = %s", (request.bio, request.email))
-        conn.commit()
-        return {"success": True, "message": "Bio updated successfully.", "bio": request.bio}
-    except HTTPException:
-        raise
-    except Exception as e:
-        conn.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
-
-@account_router.post("/updateUsername")
-async def update_username(request: UpdateUsernameRequest):
-    try:
-        cur.execute("SELECT username FROM users WHERE email = %s", (request.email,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="User not found")
-        cur.execute("UPDATE users SET username = %s WHERE email = %s", (request.new_username, request.email))
-        conn.commit()
-        return {"success": True, "message": "Username updated successfully.", "username": request.new_username}
-    except HTTPException:
-        raise
-    except Exception as e:
-        conn.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+# Keep the legacy router on the same authenticated handlers as main.py.
+account_router.add_api_route("/uploadProfileImage", upload_profile_image, methods=["POST"])
+account_router.add_api_route("/updateBio", update_bio, methods=["POST"])
+account_router.add_api_route("/updateUsername", update_username, methods=["POST"])
+account_router.add_api_route("/getProfileImage", get_profile_image, methods=["GET"])
+account_router.add_api_route("/getBio", get_bio, methods=["GET"])
 
 
 #This takes the users email and password and then returns the account information to show for the profile page
@@ -564,52 +479,6 @@ async def upload_account(
 
 
 
-@account_router.get("/profileCards")
-def profileCards(username: str):
-    cur.execute(f"""
-        SELECT 
-            u.Username,
-            u.Email,
-            c.Title,
-            cat.CategoryLabel,
-            c.DatePosted,
-            c.Description,
-            c.Organization,
-            c.Funding,
-            c.Link,
-            STRING_AGG(DISTINCT t.TagLabel, ', ') AS TagLabels,
-            c.Latitude,
-            c.Longitude,
-            COALESCE(
-                json_agg(
-                    DISTINCT jsonb_build_object(
-                        'fileid', f.fileid,
-                        'filename', f.filename,
-                        'file_link', f.file_link,
-                        'fileextension', f.fileextension,
-                        'filesize', f.filesize,
-                        'datesubmitted', f.datesubmitted
-                    )
-                ) FILTER (WHERE f.fileid IS NOT NULL),
-                '[]'
-            ) AS files
-        FROM Cards c
-        INNER JOIN Categories cat ON c.CategoryID = cat.CategoryID
-        LEFT JOIN Files f ON c.CardID = f.CardID
-        LEFT JOIN CardTags ct ON c.CardID = ct.CardID
-        LEFT JOIN Tags t ON ct.TagID = t.TagID
-        INNER JOIN Users u ON c.UserID = u.UserID
-        WHERE u.Username = %s
-        GROUP BY c.CardID, cat.CategoryLabel, u.Username, u.Email
-        ORDER BY c.CardID DESC;
-    """, (username,))
-
-    rows = cur.fetchall()
-    columns = [
-        "username", "email", "title", "category", "date", "description", "org", 
-        "funding", "link", "tags", "latitude", "longitude", "files"
-    ]
-    data = [dict(zip(columns, row)) for row in rows]
-    return {"data": data}
+account_router.add_api_route("/profileCards", profileCards, methods=["GET"])
 
 

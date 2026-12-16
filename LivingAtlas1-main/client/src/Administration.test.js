@@ -14,9 +14,13 @@ beforeEach(() => {
     api.post.mockResolvedValue({ data: { users: [admin, member] } });
 });
 
+function userRow(user) {
+    return screen.getByRole('row', { name: name => name.includes(user.email) });
+}
+
 async function openAction(name, user = member) {
     await screen.findByText(user.email);
-    userEvent.click(within(screen.getByText(user.email).closest('tr')).getByRole('button', { name }));
+    userEvent.click(within(userRow(user)).getByRole('button', { name }));
     return screen.getByRole('dialog');
 }
 
@@ -36,7 +40,7 @@ test('searches users, reports empty matches, and sorts accessibly', async () => 
     userEvent.clear(screen.getByRole('searchbox'));
     userEvent.click(screen.getByRole('button', { name: 'Name' }));
     expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
-    expect(within(screen.getByText(admin.email).closest('tr')).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(within(userRow(admin)).getByRole('button', { name: 'Delete' })).toBeDisabled();
 });
 
 test('combines email search with role and sign-in filters and clears only the filters', async () => {
@@ -328,9 +332,9 @@ test('updates the selected role without refetching and restores focus', async ()
     confirm(dialog, 'Confirm Change');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(api.post).toHaveBeenLastCalledWith('/edit_user_role', { email: member.email, is_admin: true }, { skipRetry: true });
-    expect(within(screen.getByText(member.email).closest('tr')).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(within(userRow(member)).getByRole('button', { name: 'Delete' })).toBeDisabled();
     expect(api.post.mock.calls.filter(([path]) => path === '/list_database')).toHaveLength(1);
-    expect(within(screen.getByText(member.email).closest('tr')).getByRole('button', { name: 'Change Role' })).toHaveFocus();
+    expect(within(userRow(member)).getByRole('button', { name: 'Change Role' })).toHaveFocus();
 });
 
 test('validates confirmation and displays rejected role edits', async () => {
@@ -344,6 +348,82 @@ test('validates confirmation and displays rejected role edits', async () => {
     confirm(dialog, 'Confirm Change');
     await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('The last admin'));
     expect(screen.getByText(member.email)).toBeInTheDocument();
+});
+
+test('prevents self-suspension and confirms both suspension and resumption', async () => {
+    api.post.mockResolvedValueOnce({ data: { users: [admin, { ...member, presence_status: 'online' }] } });
+    render(<Administration currentEmail={admin.email} />);
+    await screen.findByText(admin.email);
+    expect(within(userRow(admin)).getByRole('button', { name: 'Suspend' })).toBeDisabled();
+    const row = within(userRow(member));
+    const suspend = await openAction('Suspend');
+    expect(suspend).toHaveTextContent('signs the user out on all devices');
+    expect(suspend).toHaveTextContent(member.email);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    api.post.mockResolvedValueOnce({ data: { success: true, is_suspended: true } });
+    userEvent.click(within(suspend).getByRole('button', { name: 'Suspend account' }));
+    expect(await row.findByText('Suspended')).toBeInTheDocument();
+    expect(row.getByRole('cell', { name: 'Offline' })).toBeInTheDocument();
+    expect(api.post).toHaveBeenLastCalledWith('/set_user_suspension', {
+        email: member.email, is_suspended: true,
+    }, { skipRetry: true });
+    expect(row.getByRole('button', { name: 'Resume' })).toHaveFocus();
+
+    const resume = await openAction('Resume');
+    api.post.mockResolvedValueOnce({ data: { success: true, is_suspended: false } });
+    userEvent.click(within(resume).getByRole('button', { name: 'Resume account' }));
+    expect(await row.findByRole('button', { name: 'Suspend' })).toBeEnabled();
+    expect(row.queryByText('Suspended')).not.toBeInTheDocument();
+    expect(row.getByRole('cell', { name: 'Offline' })).toBeInTheDocument();
+    expect(api.post).toHaveBeenLastCalledWith('/set_user_suspension', {
+        email: member.email, is_suspended: false,
+    }, { skipRetry: true });
+});
+
+test('leaves account access unchanged on cancellation or a failed suspension', async () => {
+    render(<Administration currentEmail={admin.email} />);
+    let dialog = await openAction('Suspend');
+    userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(api.post).toHaveBeenCalledTimes(1);
+    dialog = await openAction('Suspend');
+    let reject;
+    api.post.mockImplementationOnce(() => new Promise((resolve, fail) => { reject = fail; }));
+    userEvent.click(within(dialog).getByRole('button', { name: 'Suspend account' }));
+    expect(within(dialog).getByRole('button', { name: 'Updating…' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await act(async () => reject({ response: { data: { detail: 'User not found' } } }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('User not found');
+    userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Suspended')).not.toBeInTheDocument();
+    expect(within(userRow(member)).getByRole('button', { name: 'Suspend' })).toBeEnabled();
+});
+
+test('a late poll cannot undo suspension and later polls reflect changes by other admins', async () => {
+    jest.useFakeTimers();
+    const visibility = jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+        const online = { ...member, presence_status: 'online', is_suspended: false };
+        api.post.mockResolvedValueOnce({ data: { users: [online] } });
+        render(<Administration currentEmail={admin.email} />);
+        await screen.findByText(member.email);
+        let finishPoll;
+        api.post.mockImplementationOnce(() => new Promise(resolve => { finishPoll = resolve; }));
+        await act(async () => jest.advanceTimersByTime(30_000));
+        const dialog = await openAction('Suspend');
+        api.post.mockResolvedValueOnce({ data: { success: true, is_suspended: true } });
+        userEvent.click(within(dialog).getByRole('button', { name: 'Suspend account' }));
+        await screen.findByRole('button', { name: 'Resume' });
+        await act(async () => finishPoll({ data: { users: [online] } }));
+        expect(screen.getByText('Suspended')).toBeInTheDocument();
+        expect(screen.getByRole('cell', { name: 'Offline' })).toBeInTheDocument();
+        api.post.mockResolvedValueOnce({ data: { users: [online] } });
+        await act(async () => jest.advanceTimersByTime(30_000));
+        expect(screen.getByRole('button', { name: 'Suspend' })).toBeEnabled();
+        expect(screen.queryByText('Suspended')).not.toBeInTheDocument();
+    } finally {
+        visibility.mockRestore();
+        jest.useRealTimers();
+    }
 });
 
 test('encodes email paths and prevents duplicate deletion or dismissal while pending', async () => {

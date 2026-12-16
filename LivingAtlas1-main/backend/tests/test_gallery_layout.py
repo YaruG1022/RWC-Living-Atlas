@@ -53,10 +53,16 @@ class GalleryContractTests(unittest.TestCase):
         self.db.get_request_connection.reset_mock()
         self.db.get_request_connection.return_value = self.request_conn
         self.db.release_request_connection.reset_mock()
-        self.request_cur.fetchall.return_value = [(101, 1, 'fixture')]
-        actor = patch.object(self.cards, 'require_account', return_value=(1, 'fixture@example.invalid', False))
+        self.request_cur.fetchall.return_value = [(101, 1, 'fixture', True)]
+        actor = patch.object(self.cards, 'require_write_account', return_value=(1, 'fixture@example.invalid', False))
         actor.start()
         self.addCleanup(actor.stop)
+        for name, row in [('require_write_account', (1,'fixture@example.invalid',False)),
+                          ('require_project_editor', (1, True, 'fixture@example.invalid'))]:
+            permission = patch.object(self.images, name, return_value=row)
+            permission.start()
+            self.addCleanup(permission.stop)
+        self.store = (self.conn, self.cur)
 
     def form(self, **overrides):
         values = {
@@ -146,14 +152,14 @@ class GalleryContractTests(unittest.TestCase):
             self.assertEqual(Image.open(io.BytesIO(upload.call_args.args[1])).size, (16, 16))
 
     def test_framing_rejects_other_projects_images_and_preserves_draft_on_failure(self):
-        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture')], [(1,)]]
+        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture', True)], [(1,)]]
         with self.assertRaises(self.cards.HTTPException) as error:
             self.form(update=True, image_presentations='{"999": {"fit":"cover", "x":20}}')
         self.assertEqual(error.exception.status_code, 422)
         self.request_conn.rollback.assert_called_once()
 
     def test_framing_is_saved_with_card_metadata(self):
-        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture')], [(7,)]]
+        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture', True)], [(7,)]]
         self.form(update=True, image_presentations='{"7":{"fit":"contain"}}')
         statement = next(call.args for call in self.request_cur.execute.call_args_list if 'UPDATE CardImages SET Presentation' in call.args[0])
         self.assertEqual(statement[1][1:], (101, 7))
@@ -162,7 +168,7 @@ class GalleryContractTests(unittest.TestCase):
     def test_retried_upload_token_returns_original_result_without_new_storage(self):
         self.cur.fetchone.side_effect = [(101,), (7, '/display.webp', '/original.png', 120, 80, {'fit':'cover'})]
         with patch.object(self.images, 'save_image_asset') as store:
-            result = asyncio.run(self.images.upload_card_image(cardID=101, image=object(), altText='', presentation='{}', upload_token='same-upload'))
+            result = asyncio.run(self.images.upload_card_image(database=self.store, cardID=101, image=object(), altText='', presentation='{}', upload_token='same-upload'))
         self.assertEqual(result['imageID'], 7)
         store.assert_not_called()
         self.conn.rollback.assert_called_once()
@@ -179,7 +185,7 @@ class GalleryContractTests(unittest.TestCase):
             with self.subTest(selection=selection):
                 self.request_cur.reset_mock()
                 self.request_cur.fetchone.return_value = ('point',)
-                self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture')], [(1,), (2,), (3,)]]
+                self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture', True)], [(1,), (2,), (3,)]]
                 self.form(update=True, gallery_image_ids=selection)
                 sql, params = next(call.args for call in self.request_cur.execute.call_args_list if 'SET GalleryImageIDs' in call.args[0])
                 self.assertEqual(params, (selection, 101))
@@ -195,7 +201,7 @@ class GalleryContractTests(unittest.TestCase):
                 self.db.get_request_connection.assert_not_called()
 
     def test_other_cards_images_cannot_be_selected(self):
-        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture')], [(1,)]]
+        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture', True)], [(1,)]]
         with self.assertRaises(self.cards.HTTPException) as error:
             self.form(update=True, gallery_image_ids='[999]')
         self.assertEqual(error.exception.status_code, 422)
@@ -204,10 +210,10 @@ class GalleryContractTests(unittest.TestCase):
     def test_deleting_a_shared_default_cover_does_not_delete_its_asset(self):
         for url in ('/CEREO-logo.png', self.cards.DEFAULT_THUMBNAIL_URL):
             with self.subTest(url=url):
-                self.cur.fetchone.side_effect = [(url, 101), ('point',)]
+                self.cur.fetchone.side_effect = [(url, 101, None), ('point',)]
                 self.cur.fetchall.return_value = []
                 with patch.object(self.images.azure_storage, 'delete_from_url', create=True) as delete:
-                    result = asyncio.run(self.images.delete_card_image(61))
+                    result = asyncio.run(self.images.delete_card_image(61, database=self.store))
                     self.assertTrue(result['success'])
                     delete.assert_not_called()
 
@@ -236,8 +242,8 @@ class GalleryContractTests(unittest.TestCase):
             self.cur.fetchone.side_effect = [(101,), (30,)]
             with patch.object(self.images, 'save_image_asset') as upload:
                 with self.assertRaises(self.images.HTTPException) as error:
-                    asyncio.run(self.images.upload_card_images(cardID=101, images=[object()], altTexts=None) if batch
-                                else self.images.upload_card_image(cardID=101, image=object(), altText='', presentation='{}', upload_token=None))
+                    asyncio.run(self.images.upload_card_images(database=self.store, cardID=101, images=[object()], altTexts=None) if batch
+                                else self.images.upload_card_image(database=self.store, cardID=101, image=object(), altText='', presentation='{}', upload_token=None))
                 self.assertEqual(error.exception.status_code, 422)
                 upload.assert_not_called()
                 self.conn.rollback.assert_called_once()
@@ -245,13 +251,13 @@ class GalleryContractTests(unittest.TestCase):
     def test_gallery_response_includes_saved_layout_and_missing_card_is_404(self):
         self.cur.fetchone.return_value = ('grid-8', [1])
         self.cur.fetchall.return_value = [(1, '/fixture.jpg', 0, 'Fixture', None)]
-        result = asyncio.run(self.images.get_card_images(101))
+        result = asyncio.run(self.images.get_card_images(101, token=None, database=self.store))
         self.assertEqual(result['galleryLayout'], 'grid-8')
         self.assertEqual(result['galleryImageIDs'], [1])
         self.assertEqual(result['images'][0]['imageID'], 1)
         self.cur.fetchone.return_value = None
         with self.assertRaises(self.images.HTTPException) as error:
-            asyncio.run(self.images.get_card_images(999))
+            asyncio.run(self.images.get_card_images(999, token=None, database=self.store))
         self.assertEqual(error.exception.status_code, 404)
 
 

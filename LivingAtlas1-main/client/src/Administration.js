@@ -75,6 +75,61 @@ function checkUserList(response) {
     return users;
 }
 
+function SuspensionDialog({ user, onClose, onAfterClose, onSuccess }) {
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState('');
+    const suspend = !user.is_suspended;
+    const action = suspend ? 'Suspend account' : 'Resume account';
+    const submit = async event => {
+        event.preventDefault();
+        if (pending) return;
+        setPending(true);
+        setError('');
+        try {
+            checkManagementResponse(await api.post('/set_user_suspension', {
+                email: user.email,
+                is_suspended: suspend,
+            }, { skipRetry: true }));
+            onSuccess(user, suspend);
+        } catch (error) {
+            setError(managementError(error));
+            setPending(false);
+        }
+    };
+
+    return (
+        <Modal
+            isOpen
+            overlayClassName="admin-modal-overlay admin-page"
+            className="admin-modal account-dialog"
+            aria={{ labelledby: 'admin-suspension-title', describedby: 'admin-suspension-details', modal: true }}
+            ariaHideApp={!!document.getElementById('root')}
+            appElement={document.getElementById('root') || undefined}
+            onRequestClose={onClose}
+            onAfterClose={onAfterClose}
+            shouldCloseOnOverlayClick={!pending}
+            shouldCloseOnEsc={!pending}
+        >
+            <form onSubmit={submit}>
+                <h2 id="admin-suspension-title" className="admin-modal-title">{action}</h2>
+                <div id="admin-suspension-details">
+                    <p className="admin-modal-subtitle">{user.name} ({user.email})</p>
+                    <p className="admin-modal-subtitle">
+                        {suspend
+                            ? 'This signs the user out on all devices and blocks sign-in until an administrator restores access. Their account and content are preserved.'
+                            : 'This user can sign in again with their existing role. They must sign in on each device to regain access.'}
+                    </p>
+                </div>
+                {error && <p className="admin-error admin-modal-error" role="alert">{error}</p>}
+                <div className="admin-modal-actions">
+                    <button autoFocus type="button" className="account-button account-button--secondary" disabled={pending} onClick={onClose}>Cancel</button>
+                    <button type="submit" className="account-button" disabled={pending}>{pending ? 'Updating…' : action}</button>
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
 function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () => {} }) {
     const [users, setUsers] = useState([]);
     const [signUpRequests, setSignUpRequests] = useState([]);
@@ -85,6 +140,7 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
     const [roleConfirmText, setRoleConfirmText] = useState('');
     const [roleModalError, setRoleModalError] = useState('');
     const [isRoleUpdating, setIsRoleUpdating] = useState(false);
+    const [suspensionUser, setSuspensionUser] = useState(null);
     const [deleteModalUser, setDeleteModalUser] = useState(null);
     const [deleteConfirmText, setDeleteConfirmText] = useState('');
     const [deleteModalError, setDeleteModalError] = useState('');
@@ -101,6 +157,7 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
     const rosterRequest = useRef(null);
 
     const currentEmail = (accountEmail || localStorage.getItem('email') || '').trim().toLowerCase();
+    const isCurrentUser = user => user.email.trim().toLowerCase() === currentEmail;
 
     const formatJoinedDate = (rawDate) => {
         const timestamp = dateTimestamp(rawDate);
@@ -208,7 +265,7 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
                     timeout: 10 * 1000,
                     skipRetry: true,
                 }));
-                statuses = new Map(users.map(user => [user.email, user.presence_status]));
+                statuses = new Map(users.map(user => [user.email, user]));
             } catch {
                 // Keep the roster and mark presence unavailable until a later refresh succeeds.
             }
@@ -224,7 +281,10 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
             if (statuses) {
                 setUsers(current => current.map(user => {
                     const status = statuses.get(user.email);
-                    return user.presence_status === status ? user : { ...user, presence_status: status };
+                    if (!status) return user;
+                    return user.presence_status === status.presence_status && user.is_suspended === status.is_suspended
+                        ? user
+                        : { ...user, presence_status: status.presence_status, is_suspended: status.is_suspended };
                 }));
             }
             setPresenceUnavailable(statuses === null);
@@ -277,6 +337,18 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
         } catch (error) {
             setError(error.message);
         }
+    };
+
+    const handleSuspensionChange = (target, suspended) => {
+        // Discard presence polls started before this account's sessions were revoked.
+        rosterRequest.current = { pending: false, hasLoaded: true };
+        setUsers(previous => previous.map(user => user.email === target.email ? {
+            ...user,
+            is_suspended: suspended,
+            presence_status: suspended && user.presence_status === 'online' ? 'offline' : user.presence_status,
+        } : user));
+        setNotice(`${target.name || target.email}’s account was ${suspended ? 'suspended' : 'resumed'}.`);
+        setSuspensionUser(null);
     };
 
     const handleDeleteUser = async () => {
@@ -367,7 +439,7 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
             setUsers(previous => previous.map(user => user.email === roleModalUser.email ? { ...user, is_admin: isAdmin } : user));
             setNotice(`Role updated for ${roleModalUser.name || roleModalUser.email}.`);
             handleCloseRoleModal();
-            if (roleModalUser.email.trim().toLowerCase() === currentEmail) {
+            if (isCurrentUser(roleModalUser)) {
                 localStorage.setItem('isAdmin', JSON.stringify(isAdmin));
                 onCurrentRoleChange(isAdmin);
             }
@@ -502,7 +574,10 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
                             <tbody>
                                 {visibleUsers.map(user => (
                                     <tr key={user.email}>
-                                        <td>{user.name}</td>
+                                        <td>
+                                            {user.name}
+                                            {user.is_suspended && <span className="admin-badge admin-badge-suspended">Suspended</span>}
+                                        </td>
                                         <td>{user.email}</td>
                                         <td>
                                             <span className={`admin-badge ${user.is_admin ? 'admin-badge-admin' : 'admin-badge-user'}`}>
@@ -521,6 +596,19 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
                                             <div className="admin-actions-inline">
                                                 <button type="button" className="admin-action-btn account-button account-button--secondary" onClick={event => handleOpenRoleModal(user, event.currentTarget)}>
                                                     Change Role
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="admin-action-btn account-button account-button--secondary"
+                                                    disabled={isLoadingUsers || isCurrentUser(user)}
+                                                    title={isCurrentUser(user) ? 'You cannot suspend your own account.' : undefined}
+                                                    onClick={event => {
+                                                        userActionTrigger.current = event.currentTarget;
+                                                        setNotice('');
+                                                        setSuspensionUser(user);
+                                                    }}
+                                                >
+                                                    {user.is_suspended ? 'Resume' : 'Suspend'}
                                                 </button>
                                                 <button
                                                     type="button"
@@ -673,6 +761,15 @@ function Administration({ currentEmail: accountEmail, onCurrentRoleChange = () =
                         </div>
                     </form>
                 </Modal>
+            )}
+
+            {suspensionUser && (
+                <SuspensionDialog
+                    user={suspensionUser}
+                    onClose={() => setSuspensionUser(null)}
+                    onAfterClose={restoreUserActionFocus}
+                    onSuccess={handleSuspensionChange}
+                />
             )}
 
             {deleteModalUser && (

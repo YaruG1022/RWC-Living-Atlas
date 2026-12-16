@@ -48,7 +48,7 @@ async def main():
                 cursor.execute('SELECT COUNT(*) FROM CardImages WHERE CardID=%s', (card_id,))
                 assert cursor.fetchone()[0] == 0
             token = uuid.uuid4().hex
-            response = await client.post('/uploadCardImage', data={'cardID': card_id, 'upload_token': token, 'presentation': '{"fit":"cover","x":80,"y":50,"zoom":1.5}'}, files={'image': ('panorama.png', data, 'image/png')})
+            response = await client.post('/uploadCardImage', data={'cardID': card_id, 'upload_token': token, 'presentation': '{"fit":"cover","x":80,"y":50,"zoom":1.5}'}, files={'image': ('panorama.png', data, 'image/png')}, headers=auth)
             assert response.status_code == 200, response.text
             uploaded = response.json()
             image_id = uploaded['imageID']
@@ -61,7 +61,7 @@ async def main():
                     assert downloaded.content == data
                 else:
                     assert Image.open(io.BytesIO(downloaded.content)).size == (4096, 8)
-            response = await client.post('/uploadCardImage', data={'cardID': card_id, 'upload_token': token}, files={'image': ('panorama.png', data, 'image/png')})
+            response = await client.post('/uploadCardImage', data={'cardID': card_id, 'upload_token': token}, files={'image': ('panorama.png', data, 'image/png')}, headers=auth)
             assert response.status_code == 200 and response.json()['imageID'] == image_id, response.text
             response = await client.get(f'/cardImages/{card_id}')
             images = response.json()['images']
@@ -82,7 +82,7 @@ async def main():
             response = await client.get(f'/cardImages/{card_id}')
             assert response.json()['images'][0]['presentation']['fit'] == 'contain'
             print('PASS: framing persists across listing APIs; invalid ownership rolls back')
-            response = await client.delete(f'/deleteCardImage/{image_id}')
+            response = await client.delete(f'/deleteCardImage/{image_id}', headers=auth)
             assert response.status_code == 200, response.text
             for url in urls:
                 assert (await client.get(url)).status_code == 404

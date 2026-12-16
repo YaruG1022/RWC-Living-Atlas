@@ -54,7 +54,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Opens the project creation form so you can add a new dataset entry to the atlas. You must be logged in to use this button; if you are not, a prompt will appear asking you to sign in first."
+          "text": "Sign in and choose Add Project to start a project. If you saved a draft in this tab, choose Resume draft to keep working or Start over to discard it."
         }
       ]
     },
@@ -156,7 +156,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Open Filter to choose a category (River, Watershed, Places, Other), custom tags, and favorites. The menu opens over the panel and map so its options remain visible near panel edges. It follows the Filter button when the panel moves or scrolls, fits the viewport, and scrolls internally when space is limited. Select Apply to confirm or Clear to reset all filters. An active filter turns the button amber and adds a badge showing the number of active filters."
+          "text": "Open Filter to choose a category, add one or more tags or limit results to your favorites. Choose Apply to confirm. Clear resets the menu options. If you select multiple tags, each result must have all of them. The Filter badge shows how many filters are active."
         }
       ]
     },
@@ -177,7 +177,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Open Filter, select Show only favorited projects, then Apply. Combine favorites with category and tags. Clear resets all filters. Click outside the menu or press Escape to close without applying pending changes; Escape returns focus to Filter. Login is required for the favorites option."
+          "text": "Sign in, open Filter, select Show only favorited projects and choose Apply. You can combine favorites with a title search, category and tags. Click outside the menu or press Escape to close it without applying pending changes."
         }
       ]
     },
@@ -198,7 +198,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Switches between showing "
+          "text": "Choose "
         },
         {
           "type": "strong",
@@ -211,7 +211,7 @@
         },
         {
           "type": "text",
-          "text": " from the database or only projects whose location falls within the "
+          "text": " to see matches anywhere, or In View to narrow the list to the "
         },
         {
           "type": "strong",
@@ -224,7 +224,7 @@
         },
         {
           "type": "text",
-          "text": ". When \"In View\" is active the project count in the info bar updates as you pan and zoom the map."
+          "text": ". A project qualifies when a site falls inside the map or its study area overlaps the map. The count changes as you pan or zoom. Filters affect the list only. Markers stay on the map."
         }
       ]
     },
@@ -356,7 +356,7 @@
         },
         {
           "type": "text",
-          "text": " button to clear the search and return to the normal project listing. While a search is active the map viewport filter is temporarily suspended."
+          "text": " button to clear the title search. In View stays active while you search. Choose Clear all to remove the search and filters and return to All."
         }
       ]
     },
@@ -377,7 +377,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Shows the total number of projects currently displayed after all active filters are applied, along with a label indicating the scope (\"all projects\" or \"in view\"). The count updates in real time as you apply filters, search, or pan the map."
+          "text": "The count reflects every active filter. If all matches are outside the map, choose Search everywhere to keep your search and widen the area. If nothing matches, try a shorter title or choose Show all projects. If a request fails, choose Try again to repeat the search."
         }
       ]
     }

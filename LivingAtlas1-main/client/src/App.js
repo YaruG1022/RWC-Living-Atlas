@@ -129,7 +129,7 @@ function App() {
       <Navbar isLoggedIn={isLoggedIn} isAdmin={isAdmin} username={username} email={email} onLogout={handleLogout} />
       <Switch>
         <Route exact path="/">
-          <Home isLoggedIn={isLoggedIn} username={username} email={email} isAdmin={isAdmin} />
+          <Home key={isLoggedIn ? email : 'guest'} isLoggedIn={isLoggedIn} username={username} email={email} isAdmin={isAdmin} />
         </Route>
         <Route path="/about" component={About} />
         <Route path="/contact" component={Contact} />

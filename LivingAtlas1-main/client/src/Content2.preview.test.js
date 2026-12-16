@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Content2 from './Content2';
 import api from './api';
+import { clearSession, getSessionToken, storeSession } from './authSession';
 
 jest.mock('./Card', () => ({ formData }) => <div className="card">{formData.title} preview</div>);
 jest.mock('axios', () => ({}));
@@ -24,6 +25,7 @@ const advance = ms => act(() => jest.advanceTimersByTime(ms));
 
 beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     api.get.mockClear();
     api.get.mockResolvedValue({data: {data: [{cardID: 1, title: 'River'}, {cardID: 2, title: 'Basin'}]}});
     jest.useFakeTimers();
@@ -67,7 +69,7 @@ test('a guest does not use or overwrite the account stored for another tab', asy
     await setup();
     await act(async () => { jest.advanceTimersByTime(50); });
 
-    expect(api.get).toHaveBeenCalledWith('/allCards', { params: {} });
+    expect(api.get).toHaveBeenCalledWith('/allCards', { params: {}, signal: expect.any(AbortSignal) });
     expect(api.get.mock.calls.some(([path]) => path === '/getBookmarkedCards')).toBe(false);
     expect(localStorage.getItem('username')).toBe('Researcher');
     expect(localStorage.getItem('email')).toBe('researcher@example.invalid');
@@ -76,27 +78,32 @@ test('a guest does not use or overwrite the account stored for another tab', asy
 test('session expiry removes private results and bookmarks from the project panel', async () => {
     localStorage.setItem('username', 'Researcher');
     localStorage.setItem('email', 'researcher@example.invalid');
-    api.get.mockImplementation((path, { params }) => {
+    storeSession('researcher@example.invalid', 'researcher-session');
+    api.get.mockImplementation(path => {
         if (path === '/getBookmarkedCards') {
             return Promise.resolve({ data: { bookmarkedCards: [{ cardID: 1 }] } });
         }
         const cards = [{ cardID: 1, title: 'River' }];
-        if (params.viewer_email) cards.push({ cardID: 2, title: 'Private project' });
+        if (getSessionToken()) cards.push({ cardID: 2, title: 'Private project' });
         return Promise.resolve({ data: { data: cards } });
     });
     const { rerender } = await setup({ isLoggedIn: true, username: 'Researcher', email: 'researcher@example.invalid' });
     await act(async () => { jest.advanceTimersByTime(50); });
     expect(screen.getByText('Private project')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/allCards', { params: {}, signal: expect.any(AbortSignal) });
     fireEvent.click(screen.getAllByTitle('More options')[0]);
     expect(screen.getByText('Unfavorite')).toBeInTheDocument();
 
     api.get.mockClear();
+    clearSession();
     rerender(view());
     await act(async () => { await Promise.resolve(); });
 
     expect(screen.queryByText('Private project')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unfavorite')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('More options'));
     expect(screen.getByText('Favorite')).toBeInTheDocument();
-    expect(api.get).toHaveBeenCalledWith('/allCards', { params: {} });
+    expect(api.get).toHaveBeenCalledWith('/allCards', { params: {}, signal: expect.any(AbortSignal) });
     expect(api.get.mock.calls.some(([path]) => path === '/getBookmarkedCards')).toBe(false);
 });
 

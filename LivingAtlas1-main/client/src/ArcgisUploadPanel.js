@@ -137,6 +137,7 @@ function clearLegacyPinnedItems() {
 
 function ArcgisUploadPanel({
     isOpen,
+    userEmail = '',
     onClose,
     splitBottom = false,
     mapInstance,
@@ -276,8 +277,7 @@ function ArcgisUploadPanel({
     const saveTimerRef = useRef(null);
     // Cache flags: prevent re-fetching on subsequent panel opens
     const servicesLoadedRef = useRef(false);
-    const preferencesLoadedRef = useRef(false);
-    const userEmail = localStorage.getItem('email') || '';
+    const preferencesLoadedFor = useRef(null);
     const pinnedWriteInitializedRef = useRef(false);
     const activeSearchRef = useRef(null); // { keyword, searchType } — tracks active search for auto re-run when layers load
     const getScopedServicesRef = useRef(null);   // Latest getScopedServices closure — updated each render so effects can use current data
@@ -749,8 +749,8 @@ function ArcgisUploadPanel({
         // Load pinned preferences on mount (not gated on panel open) so pinned
         // services/layers can auto-load onto the map after a page refresh /
         // backend restart even before the panel is ever opened.
-        // Skip if preferences were already successfully loaded
-        if (preferencesLoadedRef.current) return;
+        // Keep a guest tab separate from other tabs signed into the same browser.
+        if (preferencesLoadedFor.current === userEmail) return;
 
         let cancelled = false;
 
@@ -780,7 +780,7 @@ function ArcgisUploadPanel({
                     setPinnedItems(extractPinnedItemsFromPreferences(localPreferences));
                     setPinnedPreferencesLoaded(false);
                     setLocalPinnedPreferencesReady(true);
-                    preferencesLoadedRef.current = true;
+                    preferencesLoadedFor.current = userEmail;
                 }
                 return;
             }
@@ -801,15 +801,15 @@ function ArcgisUploadPanel({
                     await saveUserPreferences(userEmail, mergedPreferences);
                     clearPendingLocalPreferences();
                 }
-            } catch (error) {
-                console.warn('[ArcgisUploadPanel] Failed to load pinned preferences:', error);
+            } catch {
+                console.warn('[ArcgisUploadPanel] Failed to load pinned preferences.');
                 if (!cancelled) {
                     setPinnedItems(extractPinnedItemsFromPreferences(localPreferences));
                 }
             } finally {
                 if (!cancelled) {
                     setPinnedPreferencesLoaded(true);
-                    preferencesLoadedRef.current = true;
+                    preferencesLoadedFor.current = userEmail;
                 }
             }
         };
@@ -836,8 +836,8 @@ function ArcgisUploadPanel({
                 arcgis: {
                     pinnedItems,
                 },
-            }).catch(error => {
-                console.warn('[ArcgisUploadPanel] Failed to save pinned preferences:', error);
+            }).catch(() => {
+                console.warn('[ArcgisUploadPanel] Failed to save pinned preferences.');
             });
         }, 300);
 

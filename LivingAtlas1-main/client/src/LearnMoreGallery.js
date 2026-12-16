@@ -1,3 +1,4 @@
+import { ProjectImage } from './projectMedia';
 import React, { useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faArrowRight, faGripVertical, faXmark, faPen } from '@fortawesome/free-solid-svg-icons';
@@ -59,7 +60,7 @@ export default function LearnMoreGallery({ images: allImages, totalImageCount = 
                 <button type="button" data-gallery-control className="lm-gallery-image-button" disabled={!image && !canAdd}
                     onClick={(event) => image ? onOpen(event, index) : onAdd(event, index)}
                     aria-label={image ? `Open image ${index + 1}` : `Add image ${index + 1}`}>
-                    {image ? <img src={image.url} alt={image.alt || `Project image ${index + 1}`} style={framingStyle(image)} draggable={false} />
+                    {image ? <ProjectImage src={image.url} alt={image.alt || `Project image ${index + 1}`} style={framingStyle(image)} draggable={false} />
                         : <span className="lm-gallery-empty">{totalImageCount > 0 ? 'No images selected' : editing && canAdd ? '+ Add image' : 'No image'}</span>}
                 </button>
                 {isCover && <span className="lm-gallery-cover">Project cover</span>}
@@ -77,7 +78,7 @@ export default function LearnMoreGallery({ images: allImages, totalImageCount = 
         );
     };
 
-    return <section className={`lm-gallery-section${onSeeAll ? ' lm-gallery-section--has-see-all' : ''}`} aria-label="Project image gallery">
+    return <section className={`lm-gallery-section${onSeeAll ? ' lm-gallery-section--has-see-all' : ''}${!totalImageCount ? ' lm-gallery-section--empty' : ''}`} aria-label="Project image gallery">
         {editing && onLayoutChange && <div className="lm-gallery-layout-overlay">
             <GalleryLayoutSelector layout={layout} busy={busy} onChange={onLayoutChange} />
         </div>}
@@ -102,7 +103,7 @@ export default function LearnMoreGallery({ images: allImages, totalImageCount = 
             event.stopPropagation();
             onSeeAll();
         }}>
-            {`See all ${totalImageCount} image${totalImageCount === 1 ? '' : 's'}`}
+            {totalImageCount ? `See all ${totalImageCount} image${totalImageCount === 1 ? '' : 's'}` : 'Manage images'}
         </button>}
     </section>;
 }

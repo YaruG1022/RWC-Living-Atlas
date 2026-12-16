@@ -70,6 +70,11 @@ jobs:
           tests.test_image_processing
           tests.test_custom_layers
           tests.test_card_link_sharing
+          tests.test_card_comments
+          tests.test_project_reads
+          tests.test_project_assets
+          tests.test_bookmarks
+          tests.test_profile_writes
           tests.test_user_management
           tests.test_gis_import
       - name: Verify card description requests without calling model providers

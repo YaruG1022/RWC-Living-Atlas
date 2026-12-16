@@ -113,7 +113,7 @@ def _saved_materials(session_token, card_id, image_ids, file_ids, include_thumbn
             user_id, _, is_admin = require_account(cursor, session_token)
             if card_id is None:
                 return '', {}, {}
-            cursor.execute('SELECT UserID, Thumbnail_Link FROM Cards WHERE CardID = %s', (card_id,))
+            cursor.execute('SELECT UserID, Thumbnail_Link FROM Cards WHERE CardID = %s AND (COALESCE(is_public, TRUE) OR UserID = %s) FOR SHARE', (card_id, user_id))
             card = cursor.fetchone()
             if card is None:
                 raise HTTPException(404, 'Project not found.')

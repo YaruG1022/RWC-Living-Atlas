@@ -2,7 +2,7 @@
 Azure Blob Storage helpers for card image, thumbnail, and file storage.
 
 Requires AZURE_STORAGE_CONNECTION_STRING (set in backend/.env or Render env vars).
-Blobs are stored in a single public container (default "images") with
+Public assets use the default container. Private projects require a container without anonymous access. Paths use
 relative paths (card_images/, thumbnails/, files/).
 LOCAL_TEST_MODE=1 uses the isolated uploads/local_test directory instead.
 """
@@ -61,6 +61,38 @@ def _container_client(container: str = AZURE_CONTAINER):
     return BlobServiceClient.from_connection_string(get_connection_string()).get_container_client(container)
 
 
+def project_container(private):
+    """Never fall back to a public container for a private upload."""
+    if not private or os.environ.get('LOCAL_TEST_MODE') == '1':
+        return AZURE_CONTAINER
+    from fastapi import HTTPException
+    container = os.getenv('AZURE_PRIVATE_CONTAINER') or AZURE_CONTAINER
+    try:
+        access = _container_client(container).get_container_properties()['public_access']
+    except Exception:
+        raise HTTPException(503, 'Unable to verify private storage. Save a draft and contact the administrator.') from None
+    if access:
+        raise HTTPException(503, 'Private storage is not configured. Save a draft and contact the administrator.')
+    return container
+
+
+def require_private_assets(urls):
+    """Allow a visibility change only after existing cloud assets are secured."""
+    if not urls:
+        return
+    from fastapi import HTTPException
+    prefix = build_url('', project_container(True))
+    for url in urls:
+        path = unquote(url[len(prefix):])
+        if (not url.startswith(prefix) or not path.startswith(('files/', 'thumbnails/', 'card_images/'))
+                or '..' in path.split('/') or '?' in url or '#' in url or '\\' in path):
+            raise HTTPException(409, "This project has previously published files. Ask the administrator to move them to private storage before making the project private.")
+
+
+def project_containers():
+    return {AZURE_CONTAINER, os.getenv('AZURE_PRIVATE_CONTAINER') or AZURE_CONTAINER}
+
+
 def upload_bytes(blob_name: str, data: bytes,
                  content_type: str = "application/octet-stream",
                  container: str = AZURE_CONTAINER) -> str:
@@ -98,10 +130,11 @@ def delete_from_url(url: str) -> None:
         if len(parts) == 2:
             delete_blob(parts[1], parts[0])
         return
-    if not is_azure_url(url):
+    if urlparse(url or '').hostname != f'{get_account_name()}.blob.core.windows.net':
         return
     parts = urlparse(url).path.lstrip("/").split("/", 1)
     if len(parts) != 2:
         return
     container, blob_name = parts
-    _container_client(container).delete_blob(blob_name)
+    if container in project_containers():
+        _container_client(container).delete_blob(blob_name)

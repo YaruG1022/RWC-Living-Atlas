@@ -4,6 +4,8 @@ import InfoPage from './InfoPage';
 import './AccountPage.css';
 import './Profile.css';
 import api from './api.js';
+import { getSessionToken } from './authSession';
+import { uploadedImageUrl } from './imageUploads';
 import Register from './Register';
 import TwoFactorSettings from './TwoFactorSettings';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -14,6 +16,7 @@ function Profile(props) {
     const history = useHistory();
     const [showRegister, setShowRegister] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
+    const [isSavingProfile, setIsSavingProfile] = useState(false);
     const [editedUsername, setEditedUsername] = useState(props.username || '');
     const [bio, setBio] = useState('');
     const [editedBio, setEditedBio] = useState('');
@@ -60,6 +63,7 @@ function Profile(props) {
     }, [props.email]);
 
     const handleEditClick = () => {
+        setMessage('');
         setEditedUsername(props.username);
         setEditedBio(bio);
         setSelectedImageFile(null);
@@ -76,6 +80,12 @@ function Profile(props) {
     };
 
     const handleSaveAll = async () => {
+        if (isSavingProfile) return;
+        const session = getSessionToken();
+        if (!session) {
+            setMessage('Please sign in again to update your profile.');
+            return;
+        }
         if (!editedUsername.trim()) {
             setMessage('Username cannot be empty.');
             return;
@@ -84,15 +94,20 @@ function Profile(props) {
             setMessage(`Bio must be ${BIO_MAX_LENGTH} characters or less.`);
             return;
         }
+        setIsSavingProfile(true);
+        setMessage('');
         try {
             const usernameChanged = editedUsername.trim() !== props.username;
             const bioChanged = editedBio !== bio;
 
+            // The server uses the session for identity. The email guards against
+            // an older form being submitted after the active account changes.
             if (usernameChanged) {
                 const res = await api.post('/updateUsername', {
                     email: props.email,
                     new_username: editedUsername.trim()
-                });
+                }, { skipRetry: true });
+                if (getSessionToken() !== session) return;
                 if (res.data.success) {
                     props.setUsername(res.data.username);
                 }
@@ -101,7 +116,8 @@ function Profile(props) {
                 const res = await api.post('/updateBio', {
                     email: props.email,
                     bio: editedBio
-                });
+                }, { skipRetry: true });
+                if (getSessionToken() !== session) return;
                 if (res.data.success) {
                     setBio(res.data.bio);
                 }
@@ -111,8 +127,10 @@ function Profile(props) {
                 formData.append('email', props.email);
                 formData.append('image', selectedImageFile);
                 const res = await api.post('/uploadProfileImage', formData, {
-                    headers: { 'Content-Type': 'multipart/form-data' }
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                    skipRetry: true
                 });
+                if (getSessionToken() !== session) return;
                 if (res.data.success) {
                   const imageUrl = res.data.profile_image || '';
                   setProfileImage(imageUrl);
@@ -131,8 +149,16 @@ function Profile(props) {
             setMessage('Profile updated successfully.');
             setIsEditing(false);
         } catch (err) {
-            setMessage('Error updating profile.');
-            console.error(err);
+            const status = err.response?.status;
+            if (status === 401 || status === 403) {
+                setMessage('Please sign in again to update your profile.');
+            } else if (status === 409) {
+                setMessage('This username is already taken.');
+            } else {
+                setMessage('Could not save your profile. Please try again.');
+            }
+        } finally {
+            setIsSavingProfile(false);
         }
     };
 
@@ -240,8 +266,8 @@ function Profile(props) {
               <div className="profile-edit-bar-actions">
                 {isEditing ? (
                   <>
-                    <button className="account-button" onClick={handleSaveAll}>Save</button>
-                    <button className="account-button account-button--secondary" onClick={handleCancelEdit}>Cancel</button>
+                    <button className="account-button" disabled={isSavingProfile} onClick={handleSaveAll}>{isSavingProfile ? 'Saving…' : 'Save'}</button>
+                    <button className="account-button account-button--secondary" disabled={isSavingProfile} onClick={handleCancelEdit}>Cancel</button>
                   </>
                 ) : (
                   <button className="account-button" onClick={handleEditClick}>
@@ -256,7 +282,7 @@ function Profile(props) {
                 <label className="profile-avatar-label">
                   {(imagePreview || profileImage) ? (
                     <img
-                      src={imagePreview || profileImage}
+                      src={imagePreview || uploadedImageUrl(profileImage)}
                       alt="Profile"
                       className="profile-avatar-img"
                     />
@@ -266,6 +292,8 @@ function Profile(props) {
                   <p className="profile-avatar-hint">Click to change</p>
                   <input
                     type="file"
+                    aria-label="Profile image"
+                    disabled={isSavingProfile}
                     accept="image/*"
                     style={{ display: 'none' }}
                     onChange={(e) => {
@@ -280,7 +308,7 @@ function Profile(props) {
               ) : (
                 profileImage ? (
                   <img
-                    src={profileImage}
+                    src={uploadedImageUrl(profileImage)}
                     alt="Profile"
                     className="profile-avatar-img"
                   />
@@ -297,6 +325,7 @@ function Profile(props) {
                   <input
                     id="profile-username"
                     aria-label="Username"
+                    disabled={isSavingProfile}
                     className="account-control profile-field-input"
                     type="text"
                     value={editedUsername}
@@ -318,6 +347,7 @@ function Profile(props) {
                 <>
                   <textarea
                     aria-labelledby="profile-bio-heading"
+                    disabled={isSavingProfile}
                     className="account-control profile-bio-textarea"
                     value={editedBio}
                     onChange={(e) => {

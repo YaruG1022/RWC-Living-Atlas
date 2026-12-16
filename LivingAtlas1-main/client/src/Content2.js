@@ -8,21 +8,14 @@ import FormModal from './FormModal';
 import FilterDropdown from './FilterDropdown';
 import SortDropdown from './SortDropdown';
 import CardPanelOnboarding from './OnboardingCardPanel';
-import axios from 'axios';
-import { showAll, filterCategory, filterTag, filterCategoryAndTag } from "./Filter.js";
+import useProjectResults from './useProjectResults';
+import { projectInView } from './projectInView';
+import { parseTags } from './CardTags';
 import { curLocationCoordinates, searchLocationCoordinates } from './Content1.js';
 import api from './api.js';
+import { getSessionToken } from './authSession';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faAngleDoubleLeft, faAngleDoubleRight, faHeart, faSearch, faTimes, faPlus, faMapMarkerAlt, faList, faGrip, faRightLeft, faThumbtack, faEllipsisV, faQuestion, faPlay } from '@fortawesome/free-solid-svg-icons';
-
-const dedupeCards = (items) => {
-    const seen = new Set();
-    return items.filter((card) => {
-        if (seen.has(card.cardID)) return false;
-        seen.add(card.cardID);
-        return true;
-    });
-};
 
 function Content2(props) {
     const { setCardPanelWidth, cardPanelSide, setCardPanelSide, onCardListViewChange } = props;
@@ -133,15 +126,6 @@ function Content2(props) {
         return () => window.removeEventListener('atlas:login-required', handler);
     }, []);
 
-    function useDidMount() {
-        const mountRef = useRef(false);
-        useEffect(() => { mountRef.current = true }, []);
-        return () => mountRef.current;
-    }
-
-    const didMount = useDidMount();
-    const didMountRef = useRef(false);
-
     const toggleCollapse = () => {
         props.setIsCollapsed?.(!props.isCollapsed);
     };
@@ -215,11 +199,11 @@ function Content2(props) {
 
     const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
     const [cardSearchKeyword, setCardSearchKeyword] = useState(props.searchCondition || '');
-    const [cardTypeFilter, setCardTypeFilter] = useState(props.CategoryCondition || '');
+    const activeTagFilters = useMemo(() => parseTags(props.filterCondition), [props.filterCondition]);
     const [sortMode, setSortMode] = useState((props.sortCondition || '').split(',')[0] || '');
     const [showOnlyInView, setShowOnlyInView] = useState(false);
     const [learnMoreRequest, setLearnMoreRequest] = useState(null);
-    const [containerPanelSearchVersion, setContainerPanelSearchVersion] = useState(0);
+    const { cards, failed, loading, reload } = useProjectResults(viewer, props);
     const PINNED_CARDS_STORAGE_KEY = 'pinned_card_ids';
     const [pinnedCardIDs, setPinnedCardIDs] = useState(() => {
         try {
@@ -265,25 +249,26 @@ function Content2(props) {
         setShowOnlyInView(prev => !prev);
     };
 
-    const notifyCardsLoaded = (cardCount) => {
-        window.dispatchEvent(new CustomEvent('atlas:cards-loaded', {
-            detail: { cardCount }
-        }));
-    };
-
     const handleCardSearch = () => {
         props.setSearchTriggerSource?.('container-panel');
-        props.setSearchCondition?.(cardSearchKeyword.trim().toLowerCase());
-        props.setCategoryConditionCondition?.(cardTypeFilter);
-        setContainerPanelSearchVersion(prev => prev + 1);
+        const title = cardSearchKeyword.trim();
+        setCardSearchKeyword(title);
+        props.setSearchCondition?.(title);
+        reload();
     };
 
     const handleCardSearchClear = () => {
-        props.setSearchTriggerSource?.('container-panel');
+        props.setSearchTriggerSource?.('');
         setCardSearchKeyword('');
-        setCardTypeFilter('');
         props.setSearchCondition?.('');
+    };
+
+    const clearAllFilters = () => {
+        handleCardSearchClear();
         props.setCategoryConditionCondition?.('');
+        props.setFilterCondition?.('');
+        setShowOnlyInView(false);
+        setShowFavoritesOnly(false);
     };
 
     const handleSortModeChange = (nextSortMode) => {
@@ -320,505 +305,127 @@ function Content2(props) {
         props.setSortCondition?.(nextSortMode);
     };
 
-    // Edited by Flavio: same code used to load the cards based on filter. Made it into a function in order to call it under searchConditions being reset to ''
-    function loadCardsByCriteria() {
-        let params = {};
-
-        if (props.CategoryCondition) params.categoryString = props.CategoryCondition;
-        if (props.filterCondition) params.tagString = props.filterCondition;
-        if (props.sortCondition) params.sortString = props.sortCondition;
-
-        // Show all locally if no filters
-        if (!props.CategoryCondition && !props.filterCondition && !props.searchCondition && !props.sortCondition) {
-            showAll();
-            api.get('/allCards', { params: viewerEmail ? { viewer_email: viewerEmail } : {} })
-                .then(response => {
-                    if (activeViewer.current !== viewer) return;
-                    const cardData = response.data?.data || [];
-                    console.log('[Content2] /allCards response:', cardData.length, 'cards');
-                    
-                    // Deduplicate by cardID
-                    const uniqueCards = dedupeCards(cardData);
-                    // console.log('[Content2] After deduplication:', uniqueCards.length, 'unique cards');
-                    // console.table(uniqueCards);
-                    setCards(uniqueCards);
-                    notifyCardsLoaded(uniqueCards.length);
-                })
-                .catch(error => console.error(error));
-            return;
-        }
-
-        // Always fetch filtered/sorted cards from the server
-        showAll();
-        if (viewerEmail) params.viewer_email = viewerEmail;
-        api.get('/allCardsByTag', { params })
-            .then(response => {
-                if (activeViewer.current !== viewer) return;
-                const cardData = response.data?.data || [];
-                
-                // Deduplicate by cardID
-                const uniqueCards = dedupeCards(cardData);
-                // console.log('[Content2] /allCardsByTag:', uniqueCards.length, 'unique cards from', cardData.length);
-                // console.table(uniqueCards);
-                setCards(uniqueCards);
-                notifyCardsLoaded(uniqueCards.length);
-            })
-            .catch(error => console.error('Error fetching cards by criteria:', error));
-        /*
-        if (!didMountRef.current) {
-            return;
-        }
-        console.log(props.filterCondition, props.CategoryCondition, props.sortCondition, props.searchCondition);
-        if (props.filterCondition === '' && props.searchCondition === '' && props.CategoryCondition === '' && props.sortCondition === '') {
-            console.log("running filter 199" + props.filterCondition);
-            showAll();
-
-            api.get('/allCards')
-
-                .then(response => {
-                    console.log("Fetched cards:", response.data.data);
-                    setCards(response.data.data);
-                })
-                .catch(error => {
-                    console.error(error);
-                });
-        }
-        else {
-            // Fetch cards when props.filterCondition changes
-            console.log("running filter 197" + props.filterCondition);
-            if (props.filterCondition === '') {
-                console.log("running category " + props.CategoryCondition);
-                showAll();
-                filterCategory(props.CategoryCondition);
-                let params = {categoryString: props.CategoryCondition};
-                if (props.sortCondition) {
-                    params.sortString = props.sortCondition;
-                }
-                if (props.searchCondition) {
-                    params.titleSearch = props.searchCondition
-                }
-
-                api.get('/allCardsByTag', {
-                    params: params
-                })
-                    .then(response => {
-                        setCards(response.data.data);
-                    })
-                    .catch(error => {
-                        console.error('Error fetching cards by tag:', error);
-                    });
-            } else if (props.CategoryCondition === '') {
-                console.log("running filter 196 " + props.filterCondition);
-                showAll();
-                filterTag(props.filterCondition);
-                let params = {tagString: props.filterCondition};
-                if (props.sortCondition) {
-                    params.sortString = props.sortCondition;
-                }
-                if (props.searchCondition) {
-                    params.titleSearch = props.searchCondition
-                }
-
-                api.get('/allCardsByTag', {
-                    params: params
-                })
-                    .then(response => {
-                        setCards(response.data.data);
-                    })
-                    .catch(error => {
-                        console.error('Error fetching cards by tag:', error);
-                    });
-            } else if (props.CategoryCondition !== '' && props.filterCondition !== '') {
-                showAll();
-                filterCategoryAndTag(props.CategoryCondition, props.filterCondition)
-                let params = {categoryString: props.CategoryCondition,
-                                tagString: props.filterCondition};
-                if (props.sortCondition) {
-                    params.sortString = props.sortCondition;
-                }
-                if (props.searchCondition) {
-                    params.titleSearch = props.searchCondition
-                }
-
-                api.get('/allCardsByTag', {
-                    params: params
-                })
-                    .then(response => {
-                        setCards(response.data.data);
-                    })
-                    .catch(error => {
-                        console.error('Error fetching cards by tag:', error);
-                    });
-            } else if (props.sortCondition !== '') {
-                showAll();
-                let params = {sortString: props.sortCondition};
-                if (props.searchCondition) {
-                    params.titleSearch = props.searchCondition
-                }
-                api.get('/allCardsByTag', {
-                    params: params
-                })
-                    .then(response => {
-                        setCards(response.data.data);
-                    })
-                    .catch(error => {
-                        console.error('Error fetching cards by tag:', props.sortCondition);
-                    });
-            } else if (props.searchCondition !== '') {
-                api.get('/allCardsByTag', {
-                    params: {titleSearch: props.searchCondition}
-                })
-                    .then(response => {
-                        setCards(response.data.data);
-                    })
-                    .catch(error => {
-                        console.error('Error fetching cards by tag:', props.searchCondition);
-                    });
-            }
-        }
-        */
-    }
-
-    const [cards, setCards] = useState([]);
     const [bookmarkedCardIDs, setBookmarkedCardIDs] = useState(new Set());
-    const [bookmarksLoaded, setBookmarksLoaded] = useState(false);   // keeps track of bookmark fetch
-    const [filterCondition, setFilterCondition] = useState(props.filterCondition);
-    const [searchCondition, setSearchCondition] = useState(props.searchCondition);
-    const [sortCondition, setSortCondition] = useState(props.sortCondition);
-
-    // Tag filter state (managed here, passed to FilterDropdown)
-    const [activeTagFilters, setActiveTagFilters] = useState([]);
-
+    const [bookmarksLoaded, setBookmarksLoaded] = useState(false);
+    const [bookmarksFailed, setBookmarksFailed] = useState(false);
+    const [bookmarkRetry, setBookmarkRetry] = useState(0);
     useEffect(() => {
-        if (activeViewer.current !== viewer) setCards([]);
-        activeViewer.current = viewer;
-        setBookmarkedCardIDs(new Set());
-        setBookmarksLoaded(!resolvedUsername);
-        if (resolvedUsername) {
-            fetchBookmarks();
-        } else {
+        if (activeViewer.current !== viewer) {
+            setLearnMoreRequest(null);
+            setOpenMenuCardID(null);
             setShowFavoritesOnly(false);
         }
-    }, [viewer]);
+        activeViewer.current = viewer;
+        setBookmarksFailed(false);
+        setBookmarkedCardIDs(new Set());
+        if (!viewer.email && !viewer.username) {
+            setBookmarksLoaded(true);
+            setShowFavoritesOnly(false);
+            return;
+        }
+
+        setBookmarksLoaded(false);
+        const controller = new AbortController();
+        api.get('/getBookmarkedCards', { signal: controller.signal, skipRetry: true })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                setBookmarkedCardIDs(new Set(data.bookmarkedCards.map(card => card.cardID)));
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setBookmarksFailed(true);
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setBookmarksLoaded(true);
+            });
+        return () => controller.abort();
+    }, [viewer, bookmarkRetry]);
 
     useEffect(() => {
         setCardSearchKeyword(props.searchCondition || '');
     }, [props.searchCondition]);
 
     useEffect(() => {
-        setCardTypeFilter(props.CategoryCondition || '');
-    }, [props.CategoryCondition]);
-
-    useEffect(() => {
         setSortMode((props.sortCondition || '').split(',')[0] || '');
     }, [props.sortCondition]);
 
-    // Reload card list when a new card is uploaded
-    useEffect(() => {
-        const handler = () => loadCardsByCriteria();
-        window.addEventListener('atlas:card-uploaded', handler);
-        return () => window.removeEventListener('atlas:card-uploaded', handler);
-    }, [viewer, props.CategoryCondition, props.filterCondition, props.searchCondition, props.sortCondition]);
-
-    useEffect(() => {
-        loadCardsByCriteria();
-        /*
-        if (!didMountRef.current) {
+    // Both card layouts use the signed-in account, even after a username change.
+    const toggleBookmark = async cardID => {
+        const token = getSessionToken();
+        if (!props.isLoggedIn || !token) {
+            setShowLoginPrompt(true);
             return;
         }
-
-        if (props.filterCondition === '' && props.searchCondition === '' && props.CategoryCondition === '' && props.sortCondition === '') {
-            console.log("running filter193" + props.filterCondition);
-            showAll();
-
-            api.get('/allCards')
-
-                .then(response => {
-                    console.log(response.data.data);
-                    setCards(response.data.data);
-                })
-                .catch(error => {
-                    console.error(error);
-                });
+        if (bookmarksFailed) {
+            showAppAlert('Reload favorites before updating them.');
+            return;
         }
-        else {
-            console.log("running filter194" + props.filterCondition);
-            if (props.filterCondition === '') {
-                console.log("running category " + props.CategoryCondition);
-                showAll();
-                filterCategory(props.CategoryCondition)
-
-                let params = {categoryString: props.CategoryCondition};
-                if (props.sortCondition) {
-                    params.sortString = props.sortCondition;
-                }
-                api.get('/allCardsByTag', {
-                    params: params
-                })
-                    .then(response => {
-                        setCards(response.data.data);
-                        console.log("Incoming card data:", response.data.data);
-                    })
-                    .catch(error => {
-                        console.error('Error fetching cards by tag:', error);
-                    });
-            } else if (props.CategoryCondition === '') {
-                console.log("running filter 195" + props.filterCondition);
-                showAll();
-                filterTag(props.filterCondition);
-
-                let params = {tagString: props.filterCondition};
-                if (props.sortCondition) {
-                    params.sortString = props.sortCondition;
-                }
-
-                api.get('/allCardsByTag', {
-                    params: params
-                })
-                    .then(response => {
-                        setCards(response.data.data);
-                    })
-                    .catch(error => {
-                        console.error('Error fetching cards by tag:', error);
-                    });
-            } else if (props.CategoryCondition !== '' && props.filterCondition !== '') {
-                showAll();
-                filterCategoryAndTag(props.CategoryCondition, props.filterCondition)
-
-                let params = {categoryString: props.CategoryCondition,
-                tagString: props.filterCondition};
-                if (props.sortCondition) {
-                    params.sortString = props.sortCondition;
-                }
-
-                api.get('/allCardsByTag', {
-                    params: params
-                })
-                .then(response => {
-                    setCards(response.data.data);
-                })
-                .catch(error => {
-                    console.error('Error fetching cards by tag:', error);
-                });
-            } else if (props.sortCondition !== '') {
-                showAll();
-                api.get('/allCardsByTag', {
-                    params: {sortString: props.sortCondition}
-                })
-                    .then(response => {
-                        setCards(response.data.data);
-                    })
-                    .catch(error => {
-                        console.error('Error fetching cards by tag:', props.sortCondition);
-                    });
+        if (!cardID) {
+            showAppAlert('Refresh the project list before updating favorites.');
+            return;
+        }
+        const adding = !bookmarkedCardIDs.has(cardID);
+        const body = new FormData();
+        body.append('cardID', cardID);
+        try {
+            await api.post(adding ? '/bookmarkCard' : '/unbookmarkCard', body, { skipRetry: true });
+            if (activeViewer.current !== viewer || token !== getSessionToken()) return;
+            setBookmarkedCardIDs(previous => {
+                const next = new Set(previous);
+                if (adding) next.add(cardID);
+                else next.delete(cardID);
+                return next;
+            });
+        } catch (error) {
+            if (activeViewer.current !== viewer) return;
+            if (error.response?.status === 401) {
+                if (!getSessionToken()) setShowLoginPrompt(true);
+            } else {
+                showAppAlert('Could not update favorites. Refresh the page and try again.');
             }
         }
-        */
-    }, [props.filterCondition, props.CategoryCondition, props.sortCondition]);
-
-    useEffect(() => {
-        if (props.searchCondition != '') {
-            console.log("running search" + props.searchCondition);
-
-
-            api.get('/searchBar', {
-                params: {
-                    titleSearch: props.searchCondition
-                }
-            })
-                .then(response => {
-                    if (activeViewer.current !== viewer) return;
-                    if (Array.isArray(response.data.data)) {
-                        const cardData = response.data.data;
-                        
-                        // Deduplicate by cardID
-                        const uniqueCards = dedupeCards(cardData);
-                        // console.log('[Content2] Search results:', uniqueCards.length, 'unique cards from', cardData.length);
-                        setCards(uniqueCards);
-                        notifyCardsLoaded(uniqueCards.length);
-
-                        const isNewSidebarSearchRequest =
-                            props.searchTriggerSource === 'sidebar-mini' &&
-                            props.sidebarSearchRequestId > lastHandledSidebarSearchRequestRef.current;
-
-                        if (isNewSidebarSearchRequest) {
-                            const firstCardWithCoords = uniqueCards.find(card => {
-                                const latitude = Number(card.latitude);
-                                const longitude = Number(card.longitude);
-                                return Number.isFinite(latitude) && Number.isFinite(longitude);
-                            });
-
-                            if (firstCardWithCoords) {
-                                handleCardClick(firstCardWithCoords);
-                            }
-
-                            lastHandledSidebarSearchRequestRef.current = props.sidebarSearchRequestId;
-                        }
-                    } else {
-                        console.warn("No card data returned from searchBar:", response.data);
-                        setCards([]);
-                    }
-
-                    props.setSearchTriggerSource?.('');
-                })
-                .catch(error => {
-                    console.error(error);
-                    props.setSearchTriggerSource?.('');
-                });
-        }
-        else {
-            console.log("Not running search" + props.searchCondition);
-            loadCardsByCriteria();
-            props.setSearchTriggerSource?.('');
-        }
-    }, [props.searchCondition, props.sidebarSearchRequestId, containerPanelSearchVersion, viewer]);
-
-    const fetchBookmarks = async () => {
-        console.log("Fetching bookmarks for:", resolvedUsername);
-
-        if (!resolvedUsername) {
-            console.warn("[fetchBookmarks] resolvedUsername is null or undefined, skipping API call.");
-            return;
-        }
-        console.log("[fetchBookmarks] Sending GET /getBookmarkedCards request...");
-
-        try {
-            await new Promise(r => setTimeout(r, 50));
-            if (activeViewer.current !== viewer) return;
-
-            const res = await api.get('/getBookmarkedCards', {
-                params: { username: resolvedUsername }
-            });
-            if (activeViewer.current !== viewer) return;
-
-            console.log("[fetchBookmarks] Raw bookmarked data:", res.data.bookmarkedCards);
-
-            const cardIDs = new Set(
-                res.data.bookmarkedCards.map(card =>
-                    card.cardID || card.cardid || card.CardID
-                )
-            );
-
-            setBookmarkedCardIDs(new Set(cardIDs));
-            setBookmarksLoaded(true);  //  mark loaded when done
-        } catch (error) {
-            if (activeViewer.current !== viewer) return;
-            console.error("[fetchBookmarks] Error fetching bookmarks:", error);
-            setBookmarksLoaded(true);  // avoid infinite spinner on error
-        }
     };
 
-    // Fetch all cards when boundCondition changes
-    const fetchAllCards = async () => {
-        try {
-            /*
-            const response = await api.get('/allCards');
-            console.table(response.data.data);
-            const fixedResponse = fixBadLoadMap(response.data.data);
-            setCards(fixedResponse);
-            */
-        } catch (error) {
-            console.error('Error fetching all cards:', error);
-        }
-    };
-
-    const fixBadLoadMap = (cards) => cards.map(fixBadLoad);
-
-    const fixBadLoad = (cards) => {
-        if (typeof cards.username === "number" && typeof cards.name === "number" && typeof cards.title === "number") {
-            return {
-                cardID: cards.username,
-                latitude: cards.name,
-                title: cards.email,
-                longitude: cards.title,
-                tags: cards.category,
-                category: cards.cardID
-            };
-        }
-        return cards;
-    }
-
-    useEffect(() => {
-        // Keep search results stable while dragging map viewport.
-        if (props.searchCondition) return;
-        loadCardsByCriteria();
-    }, [props.boundCondition, props.searchCondition]);
-
-    const handleCardClick = (card) => {
-        console.log('[Content2] Card clicked:', card);
+    const { onCardClick, searchTriggerSource, sidebarSearchRequestId, setSearchTriggerSource } = props;
+    const handleCardClick = useCallback(card => {
         const latitude = Number(card.latitude);
         const longitude = Number(card.longitude);
-
-        if (props.onCardClick && Number.isFinite(latitude) && Number.isFinite(longitude)) {
-            console.log('[Content2] Calling onCardClick with:', {
-                latitude,
-                longitude
-            });
-            props.onCardClick({
-                latitude,
-                longitude
-            });
-        } else {
-            console.warn('[Content2] Card missing lat/lng or onCardClick not provided:', card);
+        if (card.latitude != null && card.longitude != null && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+            onCardClick?.({ latitude, longitude });
         }
-    };
+    }, [onCardClick]);
 
-    // Viewport filter for cards based on current map bounds 
-    // First deduplicate the cards array to prevent any duplicates
-    const uniqueCards = useMemo(() => dedupeCards(cards), [cards]);
-    
-    const isViewportFilteringActive = showOnlyInView && !props.searchCondition;
-
-    const cardsInView = uniqueCards.filter((card) => {
-        // During active search or all-cards mode, do not clip by viewport.
-        if (!isViewportFilteringActive) {
-            return true;
+    useEffect(() => {
+        if (loading || !searchTriggerSource) return;
+        if (searchTriggerSource === 'sidebar-mini' && sidebarSearchRequestId > lastHandledSidebarSearchRequestRef.current) {
+            const first = cards.find(card => card.latitude != null && card.longitude != null);
+            if (first) handleCardClick(first);
+            lastHandledSidebarSearchRequestRef.current = sidebarSearchRequestId;
         }
+        setSearchTriggerSource?.('');
+    }, [loading, cards, searchTriggerSource, sidebarSearchRequestId, handleCardClick, setSearchTriggerSource]);
 
-        // If we don't have bounds yet, show everything
-        if (!props.boundCondition || !props.boundCondition.NE || !props.boundCondition.SW) {
-            return true;
-        }
-
-        if (!card.latitude || !card.longitude) {
-            return false;
-        }
-
-        const lat = Number(card.latitude);
-        const lng = Number(card.longitude);
-
-        if (Number.isNaN(lat) || Number.isNaN(lng)) {
-            return false;
-        }
-
-        return (
-            lat <= props.boundCondition.NE.Lat &&
-            lat >= props.boundCondition.SW.Lat &&
-            lng <= props.boundCondition.NE.Lng &&
-            lng >= props.boundCondition.SW.Lng
-        );
-    });
-
-    const cardsInViewByType = cardsInView.filter((card) => {
-        if (!props.CategoryCondition) return true;
-        return card.category === props.CategoryCondition;
-    });
-
-    const scopeSubtitle = isViewportFilteringActive ? 'in view' : 'all projects';
-    const scopeButtonLabel = isViewportFilteringActive ? 'In View' : 'All Projects';
-    const scopeButtonTitle = isViewportFilteringActive
-        ? 'Currently showing projects inside the map viewport. Click to show all projects.'
-        : 'Currently showing all projects. Click to show only projects in the map viewport.';
-
-    const cardsFilteredByTag = cardsInViewByType.filter((card) => {
-        if (activeTagFilters.length === 0) return true;
-        const cardTags = (card.tags || '').toLowerCase().split(',').map(t => t.trim());
-        return activeTagFilters.every(f => cardTags.includes(f.toLowerCase()));
-    });
-
-    const displayedCards = cardsFilteredByTag.filter(
-        card => !showFavoritesOnly || bookmarkedCardIDs.has(card.cardID)
-    );
+    const hasFilters = Boolean(props.searchCondition || props.CategoryCondition || activeTagFilters.length || showFavoritesOnly);
+    const hasCriteria = hasFilters || showOnlyInView;
+    const matches = useMemo(() => cards.filter(card => {
+        if (props.CategoryCondition && card.category?.toLowerCase() !== props.CategoryCondition.toLowerCase()) return false;
+        if (showFavoritesOnly && !bookmarkedCardIDs.has(card.cardID)) return false;
+        if (!activeTagFilters.length) return true;
+        const tags = parseTags(card.tags).map(tag => tag.toLowerCase());
+        return activeTagFilters.every(tag => tags.includes(tag.toLowerCase()));
+    }), [cards, activeTagFilters, props.CategoryCondition, showFavoritesOnly, bookmarkedCardIDs]);
+    const displayedCards = useMemo(() => showOnlyInView
+        ? matches.filter(card => projectInView(card, props.boundCondition)) : matches,
+    [matches, showOnlyInView, props.boundCondition]);
+    const loadingProjects = loading || (!failed && props.isLoggedIn && !bookmarksLoaded);
+    const cannotLoad = failed || (bookmarksFailed && showFavoritesOnly);
+    const resultCount = displayedCards.length;
+    const outsideView = showOnlyInView && matches.length > 0 && !resultCount;
+    const onlyFavorites = showFavoritesOnly && !bookmarkedCardIDs.size;
+    const scopeSubtitle = showOnlyInView ? 'in view' : hasFilters ? (resultCount === 1 ? 'match' : 'matches') : 'total';
+    const scopeButtonLabel = showOnlyInView ? 'In View' : 'All Projects';
+    const scopeButtonTitle = showOnlyInView
+        ? 'Showing projects in the current map area. Search everywhere instead.'
+        : 'Showing projects everywhere. Limit results to the current map area.';
 
     const prioritizedDisplayedCards = (() => {
         // Set iteration follows pin time, including the order restored from storage.
@@ -894,14 +501,6 @@ function Content2(props) {
         setLearnMoreRequest(null);
     }, [selectedCardIdFromMap]);
 
-    // Log for debugging
-    if (cards.length !== uniqueCards.length) {
-        // console.warn('[Content2] Found duplicates in cards state!', cards.length, 'total,', uniqueCards.length, 'unique');
-        // const duplicateCardIDs = cards.map(c => c.cardID).filter((id, index, self) => self.indexOf(id) !== index);
-        // console.warn('[Content2] Duplicate CardIDs:', [...new Set(duplicateCardIDs)]);
-    }
-    // console.log('[Content2] cardsInView:', cardsInView.length, 'cards from', uniqueCards.length, 'unique cards (', cards.length, 'total)');
-
     return (
         <>
             {/* Sidebar collapse toggle */}
@@ -954,7 +553,9 @@ function Content2(props) {
                     <div className="card-panel-titlebar" data-onboarding-target="card-titlebar">
                         <div className="card-panel-titlebar-text-group">
                             <span className="card-panel-titlebar-text">Projects</span>
-                            <span className="card-panel-titlebar-subtitle">{cardsInViewByType.length} {scopeSubtitle}</span>
+                            <span className="card-panel-titlebar-subtitle" aria-live="polite" aria-atomic="true">
+                                {loadingProjects ? 'Loading…' : cannotLoad ? 'Unavailable' : `${resultCount} ${scopeSubtitle}`}
+                            </span>
                         </div>
                         <div className="card-panel-titlebar-actions">
                             <button
@@ -1009,26 +610,21 @@ function Content2(props) {
                                 favoritesOnly={showFavoritesOnly}
                                 onFavoritesChange={handleFavoritesChange}
                                 canUseFavorites={props.isLoggedIn}
-                                categoryValue={cardTypeFilter}
-                                onCategoryChange={(newValue) => {
-                                    setCardTypeFilter(newValue);
-                                    props.setCategoryConditionCondition?.(newValue);
-                                }}
+                                categoryValue={props.CategoryCondition || ''}
+                                onCategoryChange={category => props.setCategoryConditionCondition?.(category)}
                                 activeTagFilters={activeTagFilters}
-                                onTagFiltersChange={(newTags) => {
-                                    setActiveTagFilters(newTags);
-                                    props.setFilterCondition?.(newTags.join(','));
-                                }}
+                                onTagFiltersChange={tags => props.setFilterCondition?.(tags.join(','))}
                             />
 
                             <button
                                 type="button"
-                                className={`card-toolbar-button card-toolbar-button--scope ${isViewportFilteringActive ? 'in-view' : 'all-cards'}`}
+                                className={`card-toolbar-button card-toolbar-button--scope ${showOnlyInView ? 'in-view' : 'all-cards'}`}
+                                aria-pressed={showOnlyInView}
                                 onClick={toggleViewScope}
                                 title={scopeButtonTitle}
                                 aria-label={scopeButtonLabel}
                             >
-                                {isViewportFilteringActive ? 'In View' : 'All'}
+                                {showOnlyInView ? 'In View' : 'All'}
                             </button>
 
                             <button
@@ -1060,9 +656,10 @@ function Content2(props) {
                             type="text"
                             value={cardSearchKeyword}
                             onChange={(e) => setCardSearchKeyword(e.target.value)}
-                            placeholder="Search projects..."
+                            aria-label="Search project titles"
+                            placeholder="Search project titles…"
                             onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                                     handleCardSearch();
                                 }
                             }}
@@ -1084,10 +681,17 @@ function Content2(props) {
                             <FontAwesomeIcon icon={faTimes} />
                         </button>
                     </div>
+                    {hasFilters && <div className="card-panel-scope-note">
+                        <span>Filters apply to this list only. Map markers stay unchanged.</span>
+                        <button type="button" onClick={clearAllFilters}>Clear all</button>
+                    </div>}
+                    {bookmarksFailed && !showFavoritesOnly && <div className="card-panel-scope-note" role="alert">
+                        <span>Favorites could not be loaded.</span>
+                        <button type="button" onClick={() => setBookmarkRetry(value => value + 1)}>Reload favorites</button>
+                    </div>}
                 </div>
 
-
-                {(!props.isLoggedIn || bookmarksLoaded) ? (
+                {(!loadingProjects && !cannotLoad && resultCount > 0) ? (
                     <div
                         className={`card-container ${isListView ? 'card-container--list' : ''}`}
                         data-onboarding-target="card-list-area"
@@ -1095,9 +699,7 @@ function Content2(props) {
                         onScroll={dismissListPreview}
                         style={{ display: props.isCollapsed ? 'none' : (isListView ? 'flex' : 'grid') }}
                     >
-                        {(() => {
-                            console.log('[Content2] Rendering cards:', prioritizedDisplayedCards.map(c => ({ cardID: c.cardID, title: c.title })));
-                            return prioritizedDisplayedCards.map((card, index) => {
+                        {prioritizedDisplayedCards.map((card, index) => {
                                 const cardKey = `card-${card.cardID}`;
                                 const learnMoreSignal =
                                     learnMoreRequest && String(card.cardID) === learnMoreRequest.cardID
@@ -1156,12 +758,7 @@ function Content2(props) {
                                                             className={`card-list-menu-item${bookmarkedCardIDs.has(card.cardID) ? ' active-fav' : ''}`}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                if (!props.isLoggedIn) { setShowLoginPrompt(true); setOpenMenuCardID(null); return; }
-                                                                const endpoint = bookmarkedCardIDs.has(card.cardID) ? '/unbookmarkCard' : '/bookmarkCard';
-                                                                const fd = new FormData();
-                                                                fd.append('username', resolvedUsername);
-                                                                fd.append('cardID', card.cardID);
-                                                                api.post(endpoint, fd).then(() => fetchBookmarks()).catch(err => console.error(err));
+                                                                toggleBookmark(card.cardID);
                                                                 setOpenMenuCardID(null);
                                                             }}
                                                         >
@@ -1198,15 +795,13 @@ function Content2(props) {
                                                     formData={{
                                                         ...card,
                                                         files: card.files || [],
-                                                        viewerUsername: resolvedUsername,
                                                         cardID: card.cardID
                                                     }}
                                                     forceOpenLearnMoreSignal={learnMoreSignal}
                                                     forceEditLocation={Boolean(learnMoreSignal && learnMoreRequest?.editLocation)}
                                                     isSelectedFromMap={false}
                                                     isFavorited={bookmarkedCardIDs.has(card.cardID)}
-                                                    username={resolvedUsername}
-                                                    fetchBookmarks={fetchBookmarks}
+                                                    onBookmarkChange={toggleBookmark}
                                                     isLoggedIn={props.isLoggedIn}
                                                     onZoom={() => handleCardClick(card)}
                                                     onboardingTargetPrefix={index === 0 ? 'onboarding-single-card' : undefined}
@@ -1231,15 +826,13 @@ function Content2(props) {
                                             formData={{
                                                 ...card,
                                                 files: card.files || [],
-                                                viewerUsername: resolvedUsername,
                                                 cardID: card.cardID
                                             }}
                                             forceOpenLearnMoreSignal={learnMoreSignal}
                                             forceEditLocation={Boolean(learnMoreSignal && learnMoreRequest?.editLocation)}
                                             isSelectedFromMap={!!selectedCardIdFromMap && String(card.cardID) === selectedCardIdFromMap}
                                             isFavorited={bookmarkedCardIDs.has(card.cardID)}
-                                            username={resolvedUsername}
-                                            fetchBookmarks={fetchBookmarks}
+                                            onBookmarkChange={toggleBookmark}
                                             isLoggedIn={props.isLoggedIn}
                                             onZoom={() => handleCardClick(card)}
                                             onboardingTargetPrefix={index === 0 ? 'onboarding-single-card' : undefined}
@@ -1258,11 +851,44 @@ function Content2(props) {
                                         </button>
                                     </div>
                                 );
-                            });
-                        })()}
+                        })}
                     </div>
                 ) : (
-                    <p className="card-container-loading" data-onboarding-target="card-list-area">Loading Projects...</p>
+                    <div className="project-result-state" data-onboarding-target="card-list-area" role={cannotLoad ? 'alert' : 'status'}>
+                        {loadingProjects ? (
+                            <p>Loading projects…</p>
+                        ) : cannotLoad ? (
+                            <>
+                                <h3>{failed ? 'Could not load projects' : 'Could not load favorites'}</h3>
+                                <p>Check your connection and try again. Your search is still here.</p>
+                                <button type="button" onClick={failed ? reload : () => setBookmarkRetry(value => value + 1)}>Try again</button>
+                            </>
+                        ) : outsideView ? (
+                            <>
+                                <FontAwesomeIcon icon={faMapMarkerAlt} />
+                                <h3>No projects in this area</h3>
+                                <p>Move the map or search everywhere to see {matches.length === 1 ? 'the matching project' : `all ${matches.length} matches`}.</p>
+                                <button type="button" onClick={toggleViewScope}>Search everywhere</button>
+                            </>
+                        ) : hasCriteria ? (
+                            <>
+                                <FontAwesomeIcon icon={onlyFavorites ? faHeart : faSearch} />
+                                <h3>{onlyFavorites ? 'No favorites yet' : 'No matching projects'}</h3>
+                                <p>{onlyFavorites ? 'Select the heart on a project to save it here.'
+                                    : props.searchCondition ? `No results for “${props.searchCondition}”. Try a different word from the project title.`
+                                    : 'Remove a filter to see more projects.'}</p>
+                                <button type="button" onClick={clearAllFilters}>Show all projects</button>
+                            </>
+                        ) : (
+                            <>
+                                <FontAwesomeIcon icon={faMapMarkerAlt} />
+                                <h3>No projects yet</h3>
+                                <p>{props.isLoggedIn ? 'Add a project to share your research on the map.' : 'Sign in to add a research project.'}</p>
+                                {props.isLoggedIn ? <button type="button" onClick={openModal}>Create a project</button>
+                                    : <a href="/login">Sign in</a>}
+                            </>
+                        )}
+                    </div>
                 )}
             </section>
 

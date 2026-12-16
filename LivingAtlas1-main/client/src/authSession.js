@@ -1,7 +1,10 @@
+import { clearProjectDraft, readProjectDraft } from './projectDraft';
+
 const storageKey = 'livingAtlasSession';
 export const SESSION_EXPIRED_EVENT = 'atlas:session-expired';
 
 export function storeSession(email, token) {
+    if (!readProjectDraft(email)) clearProjectDraft();
     sessionStorage.setItem(storageKey, JSON.stringify({ email, token }));
 }
 
@@ -16,5 +19,6 @@ export function getSessionToken(requireEmailMatch = true) {
 }
 
 export function clearSession() {
+    clearProjectDraft();
     sessionStorage.removeItem(storageKey);
 }

@@ -22,14 +22,14 @@ uploader-only (private) cards are excluded.
 import time
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Query, Response
 
-from database import get_connection
+from project_reads import read_cursor
 
 atlas_summary_router = APIRouter(prefix="/atlas", tags=["atlas-summary"])
 
-# Summaries are aggregate counts that change slowly; a short TTL keeps the
-# chatbot from re-running these aggregates on every question.
+# Cache only the ArcGIS catalog. A researcher can withdraw a public project
+# at any time, so its tags, dates and organization counts must not linger.
 _CACHE_TTL_SECONDS = 60
 _cache: dict[str, tuple[float, Any]] = {}
 
@@ -67,10 +67,7 @@ def _cached(key: str, producer):
 
 
 def _fetch_all(sql: str, params: tuple = ()) -> list[tuple]:
-    connection = get_connection()
-    if connection is None:
-        raise HTTPException(status_code=503, detail="Database connection unavailable")
-    with connection.cursor() as local_cur:
+    with read_cursor() as local_cur:
         local_cur.execute(sql, params)
         return local_cur.fetchall()
 
@@ -106,10 +103,11 @@ def build_taxonomy() -> dict:
     tag_rows = _fetch_all(
         """
         SELECT t.TagLabel,
-               COUNT(ct.CardID) FILTER (WHERE c.is_public IS NOT FALSE)
+               COUNT(DISTINCT c.CardID)
         FROM Tags t
-        LEFT JOIN CardTags ct ON ct.TagID = t.TagID
-        LEFT JOIN Cards c ON c.CardID = ct.CardID
+        JOIN CardTags ct ON ct.TagID = t.TagID
+        JOIN Cards c ON c.CardID = ct.CardID
+        WHERE c.is_public IS NOT FALSE
         GROUP BY t.TagLabel
         ORDER BY 2 DESC, t.TagLabel
         """
@@ -151,8 +149,9 @@ def build_taxonomy() -> dict:
 
 
 @atlas_summary_router.get("/summary/taxonomy")
-def taxonomy_summary():
-    return _cached("taxonomy", build_taxonomy)
+def taxonomy_summary(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return build_taxonomy()
 
 
 # ---------------------------------------------------------------------------
@@ -285,8 +284,9 @@ def build_stats() -> dict:
 
 
 @atlas_summary_router.get("/summary/stats")
-def stats_summary():
-    return _cached("stats", build_stats)
+def stats_summary(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return build_stats()
 
 
 # ---------------------------------------------------------------------------
@@ -301,7 +301,8 @@ def build_combined() -> dict:
         ("arcgis", build_arcgis_summary),
     ):
         try:
-            context = _cached(name if name != "arcgis" else "arcgis:all", producer).get("context", "")
+            block = _cached("arcgis:all", producer) if name == "arcgis" else producer()
+            context = block.get("context", "")
             if context:
                 blocks.append(context)
         except Exception as exc:
@@ -310,5 +311,6 @@ def build_combined() -> dict:
 
 
 @atlas_summary_router.get("/summary")
-def combined_summary():
+def combined_summary(response: Response):
+    response.headers["Cache-Control"] = "no-store"
     return build_combined()

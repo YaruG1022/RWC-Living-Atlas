@@ -44,7 +44,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Uploaded images appear at the top of each project tile. Projects without an uploaded image show a neutral \"No image\" placeholder."
+          "text": "A project without a cover image shows a sketch of the study area or sampling sites. A single site shows rounded coordinates. Open the project and check Map location for details."
         }
       ]
     },
@@ -148,7 +148,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The heart icon in the upper-right corner of each project lets you save projects to your personal favorites list. An outlined heart means unfavorited; a filled red heart means favorited. Click to toggle. Hover to see the scale effect."
+          "text": "Sign in and click the heart in the upper-right corner of a project to save it to your private favorites list. In list view, open More options and choose Favorite. Click the filled heart or choose Unfavorite to remove it. Favorites stay with your account when you change your username."
         }
       ]
     },
@@ -179,7 +179,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The thumbtack icon in the upper-left corner of each project lets you pin that project to the top of the project list. An unpinned button has a white background; a pinned button turns gold. Pinned projects always appear first, regardless of the current sort order, in the order they were pinned. A later pin follows earlier pins; unpinning and pinning again moves it to the end of that group. Click to toggle."
+          "text": "Sign in and select the thumbtack, or open More options in list view and choose Pin to top. Pins stay in this browser. Pinned projects appear first in the order you pinned them. Choose Unpin and pin a project again to move it to the end of that group."
         }
       ]
     },
@@ -231,7 +231,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The small text below the title shows the project's tags, separated by commas. Tags overflow with an ellipsis when there are too many to fit. Projects with no tags show \"No tags\". Tags are added and edited in the Learn More modal."
+          "text": "The line below the title lists the project’s tags. If the list is long, open the project to see every tag. For a project without tags, the tile shows the first available detail from its organization, category, author or creator."
         }
       ]
     },

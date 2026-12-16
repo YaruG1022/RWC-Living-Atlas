@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 
 # Load only the storage/response modules, bypassing endpoint_files' DB-owning init.
 package = types.ModuleType('attachment_test_package')
@@ -104,7 +104,7 @@ class DownloadEndpointPoolTests(unittest.TestCase):
         route.decorator_list = []
         acquire = MagicMock(return_value=None)
         release = MagicMock()
-        namespace = {'HTTPException': HTTPException,
+        namespace = {'HTTPException': HTTPException, 'Depends': Depends, 'optional_bearer_token': lambda: None,
                      'get_request_connection': acquire,
                      'release_request_connection': release}
         exec(compile(ast.Module(body=[route], type_ignores=[]), str(source_path), 'exec'), namespace)

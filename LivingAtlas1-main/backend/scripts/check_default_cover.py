@@ -23,7 +23,7 @@ def main():
     title = 'default_cover_check_' + uuid.uuid4().hex
     username, email = title, title + '@example.invalid'
     password, salt = uuid.uuid4().hex, os.urandom(32)
-    image_url = None
+    uploaded_files = []
     try:
         with conn, conn.cursor() as cur:
             cur.execute('LOCK TABLE Users IN SHARE ROW EXCLUSIVE MODE')
@@ -45,17 +45,18 @@ def main():
         default = gallery[0]
         assert default['url'].endswith('/thumbnails/default_cereo_thumbnail.png')
         png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=')
-        uploaded = requests.post(base + '/uploadCardImage', data={'cardID': card_id}, files={'image': ('fixture.png', png, 'image/png')}, timeout=15)
+        uploaded = requests.post(base + '/uploadCardImage', data={'cardID': card_id}, files={'image': ('fixture.png', png, 'image/png')}, headers=auth, timeout=15)
         assert uploaded.status_code == 200
-        new_id, image_url = uploaded.json()['imageID'], uploaded.json()['imageURL']
+        new_id = uploaded.json()['imageID']
+        uploaded_files.extend([uploaded.json()['imageURL'], uploaded.json()['original_url']])
         gallery = requests.get(f'{base}/cardImages/{card_id}', timeout=15).json()['images']
         assert [image['imageID'] for image in gallery] == [default['imageID'], new_id]
         with conn, conn.cursor() as cur:
             cur.execute('SELECT Thumbnail_Link FROM Cards WHERE CardID=%s', (card_id,))
             assert cur.fetchone()[0] == default['url']
-        assert requests.delete(f"{base}/deleteCardImage/{default['imageID']}", timeout=15).status_code == 200
+        assert requests.delete(f"{base}/deleteCardImage/{default['imageID']}", headers=auth, timeout=15).status_code == 200
         assert requests.get(f'{base}/cardImages/{card_id}', timeout=15).json()['images'][0]['imageID'] == new_id
-        assert requests.delete(f'{base}/deleteCardImage/{new_id}', timeout=15).status_code == 200
+        assert requests.delete(f'{base}/deleteCardImage/{new_id}', headers=auth, timeout=15).status_code == 200
         assert requests.get(f'{base}/cardImages/{card_id}', timeout=15).json()['images'] == []
         update_fields = {**fields, 'update': 'true', 'original_username': username,
                          'original_email': email, 'original_title': title}
@@ -69,10 +70,8 @@ def main():
         print('PASS: default cover has an ID; upload appends and preserves cover; explicit deletion and later metadata save keep gallery empty')
     finally:
         with conn, conn.cursor() as cur:
-            cur.execute('SELECT i.ImageURL FROM CardImages i JOIN Cards c ON c.CardID=i.CardID WHERE c.Title=%s', (title,))
-            files = [row[0] for row in cur.fetchall()]
-            if image_url:
-                files.append(image_url)
+            cur.execute('SELECT i.ImageURL, i.OriginalURL FROM CardImages i JOIN Cards c ON c.CardID=i.CardID WHERE c.Title=%s', (title,))
+            uploaded_files.extend(url for row in cur.fetchall() for url in row if url)
             cur.execute('DELETE FROM CardImages WHERE CardID IN (SELECT CardID FROM Cards WHERE Title=%s)', (title,))
             cur.execute('DELETE FROM Cards WHERE Title=%s', (title,))
             cur.execute('DELETE FROM Users WHERE Username=%s AND Email=%s', (username, email))
@@ -81,8 +80,8 @@ def main():
             cur.execute('SELECT COUNT(*) FROM Users WHERE Username=%s AND Email=%s', (username, email))
             assert cur.fetchone()[0] == 0
         storage_root = (ROOT / 'uploads/local_test').resolve()
-        for url in files:
-            if url.startswith('/uploads/local_test/'):
+        for url in set(uploaded_files):
+            if url.startswith('/uploads/local_test/') and not url.endswith('/thumbnails/default_cereo_thumbnail.png'):
                 file = (ROOT / url.lstrip('/')).resolve()
                 assert file.is_relative_to(storage_root)
                 file.unlink(missing_ok=True)

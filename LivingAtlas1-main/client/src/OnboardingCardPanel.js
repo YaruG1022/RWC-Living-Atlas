@@ -6,7 +6,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '#content-2',
         title: 'Projects',
-        description: 'Browse, filter, and search projects, or switch between project tiles and compact list rows.',
+        description: 'Browse public projects and, when signed in, your own private projects. Choose tiles or compact list rows.',
         placement: 'left',
     },
     {
@@ -18,32 +18,32 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="card-toolbar"]',
         title: 'Toolbar',
-        description: 'Use Add, Sort, and Filter. Filter opens a floating menu: choose a category or tags, or check Show only favorited projects, then Apply. Clear resets filters. Scroll it if needed. Other icons change views and docking side.',
+        description: 'Choose Add Project to create or resume a draft. Use Filter to combine a category, tags and favorites. Select In View to limit the list to the area on your map.',
         placement: 'left',
     },
     {
         selector: '[data-onboarding-target="card-searchbar"]',
         title: 'Search Area',
-        description: 'Enter keywords to search projects. The buttons on the right run the search or clear the input.',
+        description: 'Search for words in project titles. The count updates with your search and filters. Map markers stay in place. Choose Clear all to reset the list.',
         placement: 'left',
     },
     {
         selector: '[data-onboarding-target="card-list-area"]',
         title: 'Project Results Area',
-        description: 'Grid view allows resizing; list view uses a fixed 310-pixel panel. Its bordered results area joins the toolbar and keeps rows inside the panel. When Projects and GIS share the left side, list view is automatic.',
+        description: 'If matches are outside the map, select Search everywhere. For no matches, choose Show all projects. If loading fails, select Try again.',
         placement: 'left',
     },
     {
         selector: '[data-onboarding-target="onboarding-single-card"]',
         title: 'Single Project',
-        description: 'Hover a list row to preview its project tile beside the panel; move off the row to dismiss it. Projects without uploaded images show "No image". Click the title for details or the three-dot menu for actions.',
+        description: 'Hover over a list row to preview the project. Projects without a photo show a sketch of the study area or sampling sites. Click the title to open details.',
         placement: 'left',
         requiresCard: true,
     },
     {
         selector: '[data-onboarding-target="onboarding-single-card-actions"]',
         title: 'Project Actions',
-        description: 'Use favorite, locate-on-map, and pin controls. Pinned projects appear first in the order they were pinned: later pins follow earlier pins. Unpinning and pinning again moves a project to the end of the pinned group.',
+        description: 'Sign in to save a favorite with the heart or pin a project with the thumbtack. In list view, open More options for Favorite or Pin to top. Favorites follow your account. Pins stay in this browser.',
         placement: 'left',
         requiresCard: true,
     },

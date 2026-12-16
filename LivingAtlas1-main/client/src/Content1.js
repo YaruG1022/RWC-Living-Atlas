@@ -1,3 +1,4 @@
+import { setPopupImage, storagePath } from './projectMedia';
 import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
@@ -326,7 +327,7 @@ const Content1 = (props) => {
     if (!resolvedUrl) return null;
 
     const response = await api.get('/imageUrlProxy', {
-      params: { url: resolvedUrl },
+      params: { url: storagePath(resolvedUrl) },
       responseType: 'arraybuffer'
     });
 
@@ -399,7 +400,7 @@ const Content1 = (props) => {
 
     const renderPopupImage = () => {
       const currentImage = popupImages[currentImageIndex] || popupImages[0];
-      thumbnail.src = currentImage?.url || '/CEREO-logo.png';
+      setPopupImage(thumbnail, currentImage?.url || '/CEREO-logo.png');
       thumbnail.alt = currentImage?.alt || 'Card Thumbnail';
       thumbnail.onerror = function() { this.onerror = null; this.src = '/CEREO-logo.png'; };
 
@@ -469,7 +470,7 @@ const Content1 = (props) => {
 
       const renderOverlay = () => {
         const img = popupImages[overlayImageIndex] || popupImages[0];
-        largeImage.src = img?.url || '/CEREO-logo.png';
+        setPopupImage(largeImage, img?.url || '/CEREO-logo.png');
         largeImage.alt = img?.alt || 'Card image';
         largeImage.onerror = function() { this.onerror = null; this.src = '/CEREO-logo.png'; };
 
@@ -564,7 +565,7 @@ const Content1 = (props) => {
           setPopupImages(images);
         }
       } catch (error) {
-        console.error('Failed to fetch popup card images:', error);
+        console.error('Failed to fetch popup card images:', error?.response?.status);
       }
     };
 
@@ -1547,7 +1548,7 @@ const Content1 = (props) => {
               const delayMs = baseDelayMs * Math.pow(2, attempt - 1);
               await wait(delayMs);
             } else {
-              console.error('Error fetching markers after retries:', error);
+              console.error('Error fetching markers after retries:', status);
             }
           }
         }

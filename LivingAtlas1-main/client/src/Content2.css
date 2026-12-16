@@ -566,9 +566,10 @@
 }
 
 .card-toolbar-button--scope.in-view {
-  border-color: #bfd0e2;
-  background: #fff;
-  color: #27425d;
+  border-color: #94b4ca;
+  background: #e2edf5;
+  color: #193e5b;
+  white-space: nowrap;
 }
 
 .card-toolbar-button--scope.all-cards {
@@ -649,14 +650,94 @@
   background: #f2f7fc;
 }
 
-.card-container-loading {
-  margin: 0;
-  padding: 40px 0;
+.card-panel-scope-note {
   display: flex;
   align-items: center;
-  justify-content: center;
-  color: #5c6f82;
+  justify-content: space-between;
+  gap: 10px;
+  color: #405b73;
+  font-size: .75rem;
+  line-height: 1.4;
+  padding: 2px 0;
+}
+
+.card-panel-scope-note button {
+  margin: 0;
+  padding: 4px;
+  flex-shrink: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: #244d70;
+  font: inherit;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.project-result-state {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 28px 16px;
+  margin: 8px 10px 10px;
+  border-radius: 8px;
+  border: 1px solid #d8e1ea;
+  background: #fff;
+  text-align: center;
+  color: #46617a;
+}
+
+.project-result-state > svg {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  padding: 12px;
+  background: #eaf1f8;
+  color: #345678;
+}
+
+.project-result-state h3 {
+  margin: 10px 0 6px;
+  font-size: 1rem;
+  line-height: 1.3;
+  color: #203e58;
+}
+
+.project-result-state p {
+  max-width: 34ch;
+  margin: 0 auto;
+  font-size: .875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.project-result-state :is(button, a) {
+  display: inline-block;
+  margin: 14px 0 0;
+  padding: 9px 14px;
+  background: #edf4fb;
+  color: #214462;
+  border: 1px solid #bfd0e2;
+  border-radius: 8px;
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.project-result-state :is(button, a):hover,
+.card-panel-scope-note button:hover {
+  background: #dfeaf4;
+}
+
+.project-result-state :focus-visible,
+.card-panel-scope-note button:focus-visible,
+.card-panel-searchbar input[type="text"]:focus-visible {
+  outline: 2px solid #295e90;
+  outline-offset: 1px;
 }
 
 @media screen and (max-width: 767px) {

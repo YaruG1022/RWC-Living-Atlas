@@ -1,3 +1,4 @@
+import { ProjectImage } from './projectMedia';
 import React, { useRef, useState } from 'react';
 import Modal from 'react-modal';
 import { defaultPresentation, framingStyle, presentationOf } from './imageUploads';
@@ -38,7 +39,7 @@ export default function ImageFramingModal({ image, aspectRatio = 4 / 3, onSave, 
                 drag.current = { ...presentation, clientX: event.clientX, clientY: event.clientY, ratio: img.naturalWidth / img.naturalHeight || 1 };
                 event.currentTarget.setPointerCapture?.(event.pointerId);
             }} onPointerMove={position} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}>
-            <img src={image.url} alt="Framing preview" draggable={false} style={framingStyle({ presentation })} />
+            <ProjectImage src={image.url} alt="Framing preview" draggable={false} style={framingStyle({ presentation })} />
         </div>
         {presentation.fit === 'cover' && <div className="image-framing-sliders">
             <label>Zoom<input aria-label="Image zoom" type="range" min="1" max="3" step="0.01" value={presentation.zoom} onChange={event => update('zoom', Number(event.target.value))} /></label>

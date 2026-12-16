@@ -332,7 +332,7 @@
         },
         {
           "type": "text",
-          "text": ". Browsing remains available. Login is required for creating cards, favorites, card pins, and your Custom Layers library. Editing or deleting a card requires ownership or an administrator account. Administrator tools appear only for administrators."
+          "text": ". You can browse public projects without signing in. Sign in to create a project, save favorites, pin projects and use your Custom Layers library. You can edit and delete your own projects. Administrators can also manage other people’s public projects. Signing out clears the project draft in this tab."
         }
       ]
     }

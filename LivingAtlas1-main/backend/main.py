@@ -14,7 +14,7 @@ load_local_config()
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+
 
 
 
@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from database import conn, cur
 from account import account_router
 from endpoint_files.card import card_router
+from endpoint_files.card_comments import card_comments_router
 from endpoint_files.card_arcgis_links import card_arcgis_links_router
 from endpoint_files.card_description import router as card_description_router
 from endpoint_files import filterbar_router
@@ -89,6 +90,7 @@ def test_cate():
 # Calling for the importing of endpoints from other files
 app.include_router(account_router)
 app.include_router(card_router)
+app.include_router(card_comments_router)
 app.include_router(card_arcgis_links_router)
 app.include_router(card_description_router)
 app.include_router(filterbar_router)
@@ -99,8 +101,18 @@ app.include_router(images_router)
 app.include_router(cards_summary_router)
 app.include_router(atlas_summary_router)
 
-os.makedirs("uploads", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+# The image router resolves /uploads through card ownership, including legacy local paths.
+@app.middleware("http")
+async def protect_personal_responses(request, call_next):
+    response = await call_next(request)
+    # Preserve explicit no-store responses such as email sign-in challenges.
+    if response.headers.get("Cache-Control") == "no-store":
+        return response
+    if request.headers.get("authorization") or request.url.path.startswith((
+        "/uploads/", "/downloadFile", "/cardImageProxy/", "/imageUrlProxy", "/cardImages/", "/cardArcGISLinks",
+    )):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 

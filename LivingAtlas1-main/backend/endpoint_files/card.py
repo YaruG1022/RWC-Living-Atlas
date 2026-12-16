@@ -6,8 +6,8 @@ card
 
 """
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, HTTPException, Query
-from database import conn, cur
+from contextlib import contextmanager
+from fastapi import APIRouter, Depends, File, Form, UploadFile, HTTPException, Query, Response
 from typing import Optional
 import logging
 import psycopg2
@@ -17,8 +17,9 @@ import json
 import re
 import tempfile
 from endpoint_files.description_attachments import parse_attachment_tokens, resolve_attachment_token
-from database import get_connection, get_request_connection, release_request_connection
-from sessions import bearer_token, require_account
+from database import get_request_connection, release_request_connection
+from project_reads import VISIBLE_PROJECT, list_projects, project_reader
+from sessions import bearer_token, optional_bearer_token, require_account, require_write_account, require_project_editor, viewer_user_id
 from .file_utils import compress_file #importing my function that handles compressing files for use in /uploadForm
 
 
@@ -29,29 +30,20 @@ from . import azure_storage
 DEFAULT_THUMBNAIL_URL = azure_storage.build_url("thumbnails/default_cereo_thumbnail.png")
 
 
-# Function to delete a blob from Azure Blob Storage (images container)
-def delete_from_bucket(blob_name):
-    try:
-        azure_storage.delete_blob(blob_name)
-        print(f"File: {blob_name} deleted.")
-    except Exception as e:
-        print(e)
-        return
-
 # Function to upload a local file to Azure Blob Storage (images container)
 def upload_to_bucket(destination_path, local_path, file_type, bucket_name):
     try:
         with open(local_path, "rb") as f:
             data = f.read()
         url = azure_storage.upload_bytes(destination_path, data, file_type, bucket_name)
-        print(f"[UPLOAD SUCCESS] {destination_path}")
+
         return url
     except Exception as e:
-        print(f"[UPLOAD ERROR] {e}")
+
         return False
 
 # Function to upload a thumbnail image to Azure Blob Storage and return its URL
-def upload_image(file: Optional[UploadFile]) -> str:
+def upload_image(file: Optional[UploadFile], *, private=False) -> str:
     if not file:
         return DEFAULT_THUMBNAIL_URL
 
@@ -61,24 +53,14 @@ def upload_image(file: Optional[UploadFile]) -> str:
 
     from .image_processing import prepare_image
     _, display, _, _ = prepare_image(file)
+    options = {'container': azure_storage.project_container(True)} if private else {}
     try:
-        return azure_storage.upload_bytes(f"thumbnails/{uuid.uuid4()}.webp", display, 'image/webp')
+        return azure_storage.upload_bytes(f"thumbnails/{uuid.uuid4()}.webp", display, 'image/webp', **options)
     except Exception:
         raise HTTPException(status_code=503, detail="Image storage is unavailable. Please retry.")
 
 
-@card_router.post("/create-card")
-async def create_card(
-    title: str = Form(...),
-    description: str = Form(...),
-    thumbnail: UploadFile = File(None)
-):
-    thumbnail_link = upload_image(thumbnail) if thumbnail else DEFAULT_THUMBNAIL_URL
-    cur.execute("INSERT INTO Cards (title, description, thumbnail_link) VALUES (%s, %s, %s)",
-                (title, description, thumbnail_link))
-    conn.commit()
-    return {"message": "Card created successfully", "thumbnail_link": thumbnail_link}
-
+# The obsolete /create-card route omitted the creator. All creation uses /uploadForm.
 @card_router.delete("/deleteCard")
 async def deleteCard(username: str, title: str, card_id: Optional[int] = Query(None, gt=0),
                      token=Depends(bearer_token)):
@@ -87,7 +69,7 @@ async def deleteCard(username: str, title: str, card_id: Optional[int] = Query(N
         raise HTTPException(status_code=503, detail="Database connection unavailable")
     try:
         with connection, connection.cursor() as cursor:
-            requester_id, _, requester_is_admin = require_account(cursor, token)
+            requester_id, _, requester_is_admin = require_write_account(cursor, token)
 
             # Keep the saved owner and title as a guard against stale views.
             # The legacy card allocator can reuse the highest deleted ID.
@@ -95,9 +77,9 @@ async def deleteCard(username: str, title: str, card_id: Optional[int] = Query(N
                 SELECT c.CardID, c.Thumbnail_Link, c.UserID
                 FROM Cards c
                 JOIN Users u ON c.UserID = u.UserID
-                WHERE u.Username = %s AND c.Title = %s
+                WHERE u.Username = %s AND c.Title = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %s)
             """
-            params = (username, title)
+            params = (username, title, requester_id)
             if card_id is not None:
                 lookup += " AND c.CardID = %s"
                 params += (card_id,)
@@ -155,105 +137,108 @@ async def deleteCard(username: str, title: str, card_id: Optional[int] = Query(N
     return {"Success": "The card is deleted"}
 
 @card_router.delete("/deleteFile")
-async def delete_file(fileID: int):
-    """
-    Deletes a file from both the database and Azure Blob Storage.
-    """
+def delete_file(fileID: int, token=Depends(bearer_token)):
+    connection = get_request_connection()
+    if connection is None:
+        raise HTTPException(503, "Database temporarily unavailable.")
     try:
-        # Get file info
-        cur.execute("SELECT file_link FROM Files WHERE fileid = %s", (fileID,))
-        result = cur.fetchone()
-        if not result:
-            raise HTTPException(status_code=404, detail="File not found")
+        with connection, connection.cursor() as cursor:
+            account = require_write_account(cursor, token)
+            cursor.execute("SELECT CardID FROM Files WHERE FileID = %s", (fileID,))
+            row = cursor.fetchone()
+            if not row:
+                raise HTTPException(404, "File not found.")
+            require_project_editor(cursor, row[0], account)
+            cursor.execute("DELETE FROM Files WHERE FileID = %s AND CardID = %s RETURNING File_Link", (fileID, row[0]))
+            asset = cursor.fetchone()
+            if not asset:
+                raise HTTPException(404, "File not found.")
+    finally:
+        release_request_connection(connection)
+    try:
+        azure_storage.delete_from_url(asset[0])
+    except Exception:
+        logger.warning("Could not remove detached project attachment.")
+    return {"success": True, "message": "File deleted successfully."}
 
-        file_link = result[0]
 
-        # Delete from Azure Blob
-        try:
-            azure_storage.delete_from_url(file_link)
-            print(f"[FILE DELETE] Deleted from Azure: {file_link}")
-        except Exception as e:
-            print(f"[WARN] Could not delete from Azure: {e}")
+@contextmanager
+def _bookmark_account(token, username, *, writing=False):
+    connection = get_request_connection()
+    if connection is None:
+        raise HTTPException(503, "Favorites are temporarily unavailable.")
+    try:
+        with connection, connection.cursor() as cursor:
+            authenticate = require_write_account if writing else require_account
+            user_id, _, _ = authenticate(cursor, token)
+            if username is not None:
+                # Older clients supply a name. Only use it to reject a stale or mismatched request.
+                cursor.execute("SELECT 1 FROM Users WHERE UserID = %s AND Username = %s", (user_id, username))
+                if cursor.fetchone() is None:
+                    raise HTTPException(403, "Favorites belong to the signed-in account.")
+            yield cursor, user_id
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Favorites request failed (%s)", type(exc).__name__)
+        raise HTTPException(500, "Could not complete the favorites request.") from None
+    finally:
+        release_request_connection(connection)
 
-        # Delete from DB
-        cur.execute("DELETE FROM Files WHERE fileid = %s", (fileID,))
-        conn.commit()
-
-        return {"success": True, "message": f"File {fileID} deleted successfully."}
-
-    except Exception as e:
-        conn.rollback()
-        print(f"[DELETE FILE ERROR] {e}")
-        raise HTTPException(status_code=500, detail=f"Error deleting file: {e}")
 
 @card_router.post("/bookmarkCard")
-async def bookmark_card(username: str = Form(...), cardID: int = Form(...)):
-    try:
-        print(f"[BOOKMARK] Incoming request: username={username}, cardID={cardID}")
-        cur.execute("""
-            INSERT INTO Favorites (UserID, CardID)
-            SELECT u.UserID, %s
-            FROM Users u
-            WHERE LOWER(u.Username) = LOWER(%s)
+def bookmark_card(cardID: int = Form(..., gt=0), username: Optional[str] = Form(None), token=Depends(bearer_token)):
+    with _bookmark_account(token, username, writing=True) as (cursor, user_id):
+        # Match /allCards visibility and keep it stable through the insertion.
+        cursor.execute("""
+            SELECT 1 FROM Cards
+            WHERE CardID = %s AND (COALESCE(is_public, TRUE) OR UserID = %s)
+            FOR SHARE
+        """, (cardID, user_id))
+        if cursor.fetchone() is None:
+            raise HTTPException(404, "Project not found.")
+        cursor.execute("""
+            INSERT INTO Favorites (UserID, CardID) VALUES (%s, %s)
             ON CONFLICT DO NOTHING
-        """, (cardID, username))
-        conn.commit()
-        return {"message": "Card bookmarked successfully"}
-    except Exception as e:
-        print(f"[BOOKMARK ERROR] {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        """, (user_id, cardID))
+    return {"message": "Card bookmarked successfully"}
+
 
 @card_router.post("/unbookmarkCard")
-async def unbookmark_card(username: str = Form(...), cardID: int = Form(...)):
-    try:
-        print(f"[UNBOOKMARK] Incoming request: username={username}, card_id={cardID}")
-        cur.execute("""
-            DELETE FROM Favorites
-            WHERE UserID = (SELECT UserID FROM Users WHERE LOWER(Username) = LOWER(%s))
-              AND CardID = %s
-        """, (username, cardID))
-        conn.commit()
-        return {"message": "Card removed from bookmarks"}
-    except Exception as e:
-        print(f"[UNBOOKMARK ERROR] {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+def unbookmark_card(cardID: int = Form(..., gt=0), username: Optional[str] = Form(None), token=Depends(bearer_token)):
+    with _bookmark_account(token, username, writing=True) as (cursor, user_id):
+        # Users can still remove their own favorite after its project becomes private.
+        cursor.execute("DELETE FROM Favorites WHERE UserID = %s AND CardID = %s", (user_id, cardID))
+    return {"message": "Card removed from bookmarks"}
+
 
 @card_router.get("/getBookmarkedCards")
-def get_bookmarked_cards(username: str):
-    try:
-        username = username.strip()
-        cur.execute("SELECT UserID FROM Users WHERE LOWER(Username) = LOWER(%s)", (username,))
-        result = cur.fetchone()
-
-        if not result:
-            return {"bookmarkedCards": []}
-
-        user_id = result[0]
-        cur.execute("""
-            SELECT c.CardID AS "cardID"
+def get_bookmarked_cards(response: Response, username: Optional[str] = None, token=Depends(bearer_token)):
+    response.headers["Cache-Control"] = "private, no-store"
+    with _bookmark_account(token, username) as (cursor, user_id):
+        cursor.execute("""
+            SELECT c.CardID
             FROM Favorites f
             JOIN Cards c ON f.CardID = c.CardID
-            WHERE f.UserID = %s
+            WHERE f.UserID = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = f.UserID)
         """, (user_id,))
+        return {"bookmarkedCards": [{"cardID": row[0]} for row in cursor.fetchall()]}
 
-        rows = cur.fetchall()
-        columns = ["cardID"]
-        data = [dict(zip(columns, row)) for row in rows]
-        return {"bookmarkedCards": data}
-
-    except Exception as e:
-        print(f"[EXCEPTION] {e}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 @card_router.get("/downloadFile")
-def downloadFile(fileID: int):
+def downloadFile(fileID: int, token=Depends(optional_bearer_token)):
     """Return attachment bytes; headers on redirects do not force downloads."""
     connection = get_request_connection()
     if connection is None:
         raise HTTPException(status_code=503, detail="Database temporarily unavailable")
     try:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT filename, file_link, fileextension FROM files WHERE fileid = %s", (fileID,))
+        with connection, connection.cursor() as cursor:
+            viewer = viewer_user_id(cursor, token)
+            cursor.execute("""
+                SELECT f.filename, f.file_link, f.fileextension
+                FROM Files f JOIN Cards c ON c.CardID = f.CardID
+                WHERE f.FileID = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %s)
+            """, (fileID, viewer))
             result = cursor.fetchone()
     finally:
         release_request_connection(connection)
@@ -263,163 +248,24 @@ def downloadFile(fileID: int):
     return attachment_response(*result)
 
 @card_router.get("/card/{card_id}")
-def get_card_by_id(card_id: int):
-    """
-    Fetch a single card's thumbnail_link by CardID.
-    Called by the frontend when a card is rendered without a thumbnail.
-    """
-    try:
-        # Use a request-local cursor to avoid cross-request result corruption.
-        with conn.cursor() as local_cur:
-            local_cur.execute("SELECT Thumbnail_Link FROM Cards WHERE CardID = %s", (card_id,))
-            result = local_cur.fetchone()
-        if result is None:
-            raise HTTPException(status_code=404, detail="Card not found")
-        return {"thumbnail_link": result[0]}
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[GET CARD] Error fetching card {card_id}: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+def get_card_by_id(card_id: int, response: Response, token=Depends(optional_bearer_token)):
+    with project_reader(response, token) as (cursor, viewer_id):
+        cursor.execute(
+            f"SELECT c.Thumbnail_Link FROM Cards c WHERE c.CardID = %(card_id)s AND {VISIBLE_PROJECT}",
+            {"card_id": card_id, "viewer_id": viewer_id},
+        )
+        result = cursor.fetchone()
+    if result is None:
+        raise HTTPException(404, "Card not found", headers={"Cache-Control": "private, no-store"})
+    return {"thumbnail_link": result[0]}
 
 
 @card_router.get("/allCards")
-def allCards(viewer_email: Optional[str] = None,
+def allCards(response: Response, viewer_email: Optional[str] = None,
              limit: Optional[int] = Query(None, ge=1, le=500),
-             offset: int = Query(0, ge=0)):
-    """
-    Fetch all cards and their associated data (tags, files, etc.),
-    while cleaning up filenames to remove the '.zip' suffix for display.
-    If viewer_email is provided, private cards from other users are excluded.
-    """
-    connection = None
-    try:
-        connection = get_request_connection()
-        if connection is None:
-            raise HTTPException(status_code=503, detail="Database connection unavailable")
-
-        with connection.cursor() as local_cur:
-            local_cur.execute("""
-            SELECT
-                u.Username,
-                u.Email,
-                COALESCE(c.ContactEmail, u.Email) AS contact_email,
-                COALESCE(c.Name, '') AS Name,
-                c.Title,
-                c.CardID,
-                cat.CategoryLabel,
-                COALESCE(c.DatePosted, CURRENT_DATE) AS DatePosted,
-                c.Description,
-                c.Organization,
-                c.Funding,
-                c.Link,
-                COALESCE(c.LinkText, '') AS LinkText,
-                STRING_AGG(DISTINCT t.TagLabel, ', ') AS TagLabels,
-                c.Latitude,
-                c.Longitude,
-                c.Thumbnail_Link,
-                COALESCE(c.LocationType, 'point') AS LocationType,
-                COALESCE(c.PolygonFillColor, '#0077c0') AS PolygonFillColor,
-                COALESCE(c.PolygonLineStyle, 'solid') AS PolygonLineStyle,
-                COALESCE(
-                    (
-                        SELECT json_agg(
-                            jsonb_build_object(
-                                'imageID', ci.ImageID,
-                                'url', ci.ImageURL,
-                                'original_url', COALESCE(ci.OriginalURL, ci.ImageURL),
-                                'width', ci.ImageWidth, 'height', ci.ImageHeight,
-                                'presentation', ci.Presentation,
-                                'displayOrder', ci.DisplayOrder,
-                                'alt', ci.AltText
-                            )
-                            ORDER BY ci.DisplayOrder ASC, ci.ImageID ASC
-                        )
-                        FROM CardImages ci
-                        WHERE ci.CardID = c.CardID
-                    ),
-                    '[]'
-                ) AS images,
-                COALESCE(
-                    json_agg(
-                        DISTINCT jsonb_build_object(
-                            'fileid', f.fileid,
-                            'filename', f.filename,
-                            'file_link', f.file_link,
-                            'fileextension', f.fileextension
-                        )
-                    ) FILTER (WHERE f.fileid IS NOT NULL),
-                    '[]'
-                ) AS files,
-                COALESCE(
-                    (
-                        SELECT json_agg(
-                            jsonb_build_object(
-                                'lat', pv.Latitude,
-                                'lng', pv.Longitude,
-                                'ring', COALESCE(pv.RingIndex, 0),
-                                'fillColor', COALESCE(pv.FillColor, c.PolygonFillColor, '#0077c0'),
-                                'fillOpacity', COALESCE(pv.FillOpacity, 0.2),
-                                'lineStyle', COALESCE(pv.LineStyle, c.PolygonLineStyle, 'solid'),
-                                'icon', pv.Icon,
-                                'markerColor', pv.FillColor,
-                                'markerOpacity', pv.FillOpacity
-                            )
-                            ORDER BY COALESCE(pv.RingIndex, 0) ASC, pv.VertexOrder ASC
-                        )
-                        FROM CardPolygonVertices pv
-                        WHERE pv.CardID = c.CardID
-                    ),
-                    '[]'
-                ) AS polygon_vertices,
-                COALESCE(c.is_public, TRUE) AS is_public,
-                COALESCE(c.GalleryLayout, 'featured') AS gallery_layout,
-                c.GalleryImageIDs AS gallery_image_ids
-            FROM Cards c
-            INNER JOIN Categories cat ON c.CategoryID = cat.CategoryID
-            LEFT JOIN Files f ON c.CardID = f.CardID
-            LEFT JOIN CardTags ct ON c.CardID = ct.CardID
-            LEFT JOIN Tags t ON ct.TagID = t.TagID
-            INNER JOIN Users u ON c.UserID = u.UserID
-            WHERE (COALESCE(c.is_public, TRUE) = TRUE OR u.Email = %(viewer_email)s)
-            GROUP BY
-                c.CardID,
-                cat.CategoryLabel,
-                u.Username,
-                u.Email,
-                c.Name
-            ORDER BY c.CardID DESC
-            LIMIT %(limit)s OFFSET %(offset)s;
-        """, {"viewer_email": viewer_email, "limit": limit, "offset": offset})
-
-            rows = local_cur.fetchall()
-
-        columns = [
-            "username", "email", "contact_email", "name", "title", "cardID", "category", "date", "description",
-            "org", "funding", "link", "link_text", "tags", "latitude", "longitude", "thumbnail_link",
-            "location_type", "polygon_fill_color", "polygon_line_style", "images", "files", "polygon_vertices",
-            "is_public", "gallery_layout", "gallery_image_ids"
-        ]
-
-        data = [dict(zip(columns, row)) for row in rows]
-
-        # Clean up filenames for display — remove .zip suffix
-        for card in data:
-            if isinstance(card.get("files"), list):
-                for file in card["files"]:
-                    if file.get("filename") and file["filename"].lower().endswith(".zip"):
-                        file["filename"] = file["filename"][:-4]  # strip ".zip"
-
-        return {"data": data}
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"An error occurred while fetching all cards: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
-    finally:
-        if connection is not None:
-            release_request_connection(connection)
+             offset: int = Query(0, ge=0), token=Depends(optional_bearer_token)):
+    # Legacy clients can still send viewer_email, but it never grants access.
+    return list_projects(response, token, limit=limit, offset=offset)
     
 from .file_utils import compress_file
 import tempfile
@@ -439,7 +285,7 @@ async def upload_form(
     original_title: Optional[str] = Form(None),
     session_token: str = Depends(bearer_token),
     cardID: Optional[int] = Form(None, gt=0),
-    is_public: Optional[str] = Form("true"),
+    is_public: Optional[bool] = Form(None),
     gallery_layout: Optional[str] = Form(None),
     gallery_image_ids: Optional[str] = Form(None),
     category: Optional[str] = Form("None"),
@@ -509,9 +355,9 @@ async def upload_form(
         attachment_tokens = parse_attachment_tokens(description_file_tokens, len(files or []), description)
     except (ValueError, TypeError) as error:
         raise HTTPException(status_code=422, detail=str(error))
-    print(f"[UPLOAD] username={username}, email={email}, orig_username={original_username or ''}, orig_email={original_email or ''}")
-    print(f"[UPLOAD] location_type={location_type}, polygon_fill_color={polygon_fill_color!r}, polygon_line_style={polygon_line_style!r}")
-    print(f"[UPLOAD] polygon_coordinates (first 200 chars): {str(polygon_coordinates)[:200] if polygon_coordinates else 'None'}")
+
+
+
 
     upload_conn = get_request_connection()
     if upload_conn is None:
@@ -519,14 +365,14 @@ async def upload_form(
     upload_cur = None
     try:
         upload_cur = upload_conn.cursor()
-        requester_id, _, requester_is_admin = require_account(upload_cur, session_token)
+        requester_id, _, requester_is_admin = require_write_account(upload_cur, session_token)
         if update:
             lookup = """
-                SELECT c.CardID, c.UserID, u.Username
+                SELECT c.CardID, c.UserID, u.Username, COALESCE(c.is_public, TRUE)
                 FROM Cards c JOIN Users u ON u.UserID = c.UserID
-                WHERE u.Username = %s AND u.Email = %s AND c.Title = %s
+                WHERE u.Username = %s AND u.Email = %s AND c.Title = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %s)
             """
-            params = (original_username, original_email, original_title or title)
+            params = (original_username, original_email, original_title or title, requester_id)
             if cardID is not None:
                 lookup += " AND c.CardID = %s"
                 params += (cardID,)
@@ -537,7 +383,13 @@ async def upload_form(
                     status_code=404,
                     detail="Card not found for update. Refresh the project list and try again.",
                 )
-            nextcardid, userID, current_username = matches[0]
+            nextcardid, userID, current_username, currently_public = matches[0]
+            if is_public is None:
+                is_public = currently_public
+            if not is_public and requester_id != userID:
+                raise HTTPException(403, "Only the creator can make this project private.")
+            if not is_public and username != current_username:
+                raise HTTPException(403, "A private project cannot be transferred.")
             if requester_id != userID and not requester_is_admin:
                 raise HTTPException(status_code=403, detail="You do not have permission to edit this card")
             if len(matches) > 1:
@@ -564,6 +416,8 @@ async def upload_form(
             if user_row[0] != requester_id:
                 raise HTTPException(status_code=403, detail="Create the project with the account you are signed in to.")
             userID = requester_id
+            if is_public is None:
+                is_public = True
             upload_cur.execute("SELECT MAX(CardID) FROM Cards")
             maxcardid = upload_cur.fetchone()
             nextcardid = (maxcardid[0] or 0) + 1
@@ -611,27 +465,42 @@ async def upload_form(
         else:
             raise HTTPException(status_code=400, detail="Either lat/lng or polygon coordinates are required")
 
-        print(f"[VALIDATED] CardID={nextcardid}, category={categoryID}")
 
         # --------------------------------------------------
+        # A formerly public cloud file cannot be made private by changing metadata.
+        if update and currently_public and not is_public and os.getenv('LOCAL_TEST_MODE') != '1':
+            upload_cur.execute("""
+                SELECT url FROM (
+                    SELECT Thumbnail_Link AS url FROM Cards WHERE CardID=%s
+                    UNION ALL SELECT ImageURL FROM CardImages WHERE CardID=%s
+                    UNION ALL SELECT OriginalURL FROM CardImages WHERE CardID=%s
+                    UNION ALL SELECT File_Link FROM Files WHERE CardID=%s
+                ) assets WHERE url IS NOT NULL AND url <> '' AND url <> %s
+            """, (nextcardid, nextcardid, nextcardid, nextcardid, DEFAULT_THUMBNAIL_URL))
+            azure_storage.require_private_assets([row[0] for row in upload_cur.fetchall()])
+
+        if not is_public and (thumbnail or images or files):
+            azure_storage.project_container(True)
+
         # Upload thumbnail (custom or default)
         # --------------------------------------------------
         if thumbnail is not None:
             # User uploaded a new file
             if location_type == 'image':
-                thumbnail_url = upload_image(thumbnail)
+                thumbnail_url = upload_image(thumbnail, private=not is_public)
             else:
                 from .images import save_image_asset
-                thumbnail_asset = save_image_asset(thumbnail)
+                thumbnail_asset = save_image_asset(thumbnail, private=not is_public)
                 thumbnail_url = thumbnail_asset['url']
-        elif thumbnail_link:
-            # User kept the existing thumbnail
-            thumbnail_url = thumbnail_link
+        elif update and thumbnail_link:
+            # Never associate another project's file using a submitted address.
+            upload_cur.execute("SELECT ImageURL FROM CardImages WHERE CardID=%s AND ImageURL=%s", (nextcardid, thumbnail_link))
+            existing = upload_cur.fetchone()
+            thumbnail_url = existing[0] if existing else None
         else:
             # No thumbnail provided at all — use default
             thumbnail_url = None if update else DEFAULT_THUMBNAIL_URL
 
-        print(f"[THUMBNAIL HANDLING] Using thumbnail URL: {thumbnail_url}")
 
         # --------------------------------------------------
         # Insert or update card metadata
@@ -649,7 +518,7 @@ async def upload_form(
             """, (name, title, latitude_val, longitude_val, categoryID, description, org,
                   funding, link, link_text, thumbnail_url, userID, location_type or "point",
                   polygon_fill_color or '#0077c0', polygon_line_style or 'solid',
-                  (is_public or 'true').lower() != 'false', contact_email, gallery_layout, nextcardid))
+                  is_public, contact_email, gallery_layout, nextcardid))
             if thumbnail_asset:
                 from .images import reserve_image_slots
                 reserve_image_slots(nextcardid, 1, cursor=upload_cur)
@@ -671,7 +540,7 @@ async def upload_form(
             """, (nextcardid, userID, name, title, latitude_val, longitude_val,
                   categoryID, description, org, funding, link, link_text, thumbnail_url, location_type or "point",
                   polygon_fill_color or '#0077c0', polygon_line_style or 'solid',
-                  (is_public or 'true').lower() != 'false', contact_email if contact_email is not None else email, gallery_layout or 'featured'))
+                  is_public, contact_email if contact_email is not None else email, gallery_layout or 'featured'))
 
         # --------------------------------------------------
         # Handle overlay vertices (polygon/image)
@@ -763,7 +632,7 @@ async def upload_form(
                             (nextcardid, ring_idx, vertex_order, v_lat, v_lng, ring_fill_color, ring_fill_opacity, ring_line_style)
                         )
                         total_inserted += 1
-                print(f"[DB] Polygon vertices inserted: {total_inserted} points in {len(rings)} ring(s), fillColor={polygon_fill_color}, lineStyle={polygon_line_style}")
+
             except json.JSONDecodeError:
                 raise HTTPException(status_code=400, detail="Invalid polygon_coordinates JSON format")
 
@@ -809,9 +678,8 @@ async def upload_form(
                     (nextcardid, 0, point_order, p_lat, p_lng, p_icon, p_color, p_opacity)
                 )
                 mp_inserted += 1
-            print(f"[DB] Multi-point markers inserted: {mp_inserted} points")
 
-        print("[DB] Card record inserted/updated")
+
         enable_commits = True
 
         # --------------------------------------------------
@@ -841,14 +709,13 @@ async def upload_form(
                 upload_cur.executemany("INSERT INTO CardTags (CardID, TagID) VALUES (%s, %s)",
                                 [(nextcardid, tag_id[0]) for tag_id in results])
 
-            print("[DB] Tags processed successfully")
 
         # --------------------------------------------------
         # Handle file uploads (compress → upload → record)
         # --------------------------------------------------
         if files:
-            print("[FILES] Beginning upload process...")
             for file_index, file in enumerate(files):
+                tmp_path = zip_path = None
                 try:
                     with tempfile.NamedTemporaryFile(delete=False) as tmp:
                         file.file.seek(0)
@@ -856,7 +723,6 @@ async def upload_form(
                         tmp_path = tmp.name
 
                     zip_path = compress_file(tmp_path, original_name=file.filename)
-                    zip_filename = os.path.basename(zip_path)
                     filesizeNEW = os.path.getsize(zip_path)
 
                     upload_cur.execute("SELECT MAX(FileID) FROM Files")
@@ -864,10 +730,9 @@ async def upload_form(
                     nextfileid = (maxFileid[0] or 0) + 1
 
                     safe_filename = os.path.splitext(os.path.basename(file.filename))[0]
-                    destination_path = f"files/{username}/{uuid.uuid4().hex}/{safe_filename}.zip"
+                    destination_path = f"files/{uuid.uuid4().hex}.zip"
 
-                    print(f"[UPLOAD] Uploading compressed file {zip_filename} → {destination_path}")
-                    public_url = upload_to_bucket(destination_path, zip_path, "application/zip", azure_storage.AZURE_CONTAINER)
+                    public_url = upload_to_bucket(destination_path, zip_path, "application/zip", azure_storage.project_container(not is_public))
                     if not public_url:
                         raise Exception("Upload to Azure failed")
 
@@ -878,19 +743,17 @@ async def upload_form(
                         (nextfileid, nextcardid, safe_filename, public_url, filesizeNEW, ".zip")
                     )
 
-                    print(f"[DB] File record added: {safe_filename}")
                     description = resolve_attachment_token(description, attachment_tokens[file_index], nextfileid)
                     enable_commits = True
 
                 except Exception as e:
                     upload_conn.rollback()
-                    print(f"[FILE ERROR] {e}")
-                    raise HTTPException(status_code=500, detail=f"File upload failed: {e}")
+
+                    raise HTTPException(status_code=500, detail="File upload failed.") from None
                 finally:
                     for path in [tmp_path, zip_path]:
-                        if os.path.exists(path):
+                        if path and os.path.exists(path):
                             os.remove(path)
-            print("[FILES] Upload process complete.")
             upload_cur.execute('UPDATE cards SET description = %s WHERE cardid = %s', (description, nextcardid))
 
         # --------------------------------------------------
@@ -899,7 +762,6 @@ async def upload_form(
         if enable_commits:
             upload_conn.commit()
             metadata_committed = True
-            print("[COMMIT] All changes committed successfully")
 
         # --------------------------------------------------
         # Populate CardImages for newly created cards
@@ -910,17 +772,17 @@ async def upload_form(
                 if images:
                     for idx, img_file in enumerate(images):
                         try:
-                            asset = _save_img(img_file)
+                            asset = _save_img(img_file, private=not is_public)
                             upload_cur.execute(
                                 "INSERT INTO CardImages (CardID, ImageURL, DisplayOrder, AltText, OriginalURL, ImageWidth, ImageHeight) VALUES (%s, %s, %s, '', %s, %s, %s)",
                                 (nextcardid, asset['url'], idx, asset['original_url'], asset['width'], asset['height'])
                             )
-                        except Exception as img_err:
-                            print(f"[IMAGE] Failed to upload image at index {idx}: {img_err}")
+                        except Exception:
+                            logger.warning("Could not store a project image.")
                 upload_conn.commit()
-                print(f"[IMAGES] Inserted gallery CardImages for new image-overlay card {nextcardid}")
+
             except Exception as img_err:
-                print(f"[IMAGE] Failed to insert CardImages: {img_err}")
+
                 try:
                     upload_conn.rollback()
                 except Exception:
@@ -943,17 +805,17 @@ async def upload_form(
                 if images and len(images) > 1:
                     for idx, img_file in enumerate(images[1:], start=1):
                         try:
-                            asset = _save_img(img_file)
+                            asset = _save_img(img_file, private=not is_public)
                             upload_cur.execute(
                                 "INSERT INTO CardImages (CardID, ImageURL, DisplayOrder, AltText, OriginalURL, ImageWidth, ImageHeight) VALUES (%s, %s, %s, '', %s, %s, %s)",
                                 (nextcardid, asset['url'], idx, asset['original_url'], asset['width'], asset['height'])
                             )
-                        except Exception as img_err:
-                            print(f"[IMAGE] Failed to upload image at index {idx}: {img_err}")
+                        except Exception:
+                            logger.warning("Could not store a project image.")
                 upload_conn.commit()
-                print(f"[IMAGES] Inserted CardImages for new card {nextcardid}")
+
             except Exception as img_err:
-                print(f"[IMAGE] Failed to insert CardImages: {img_err}")
+
                 try:
                     upload_conn.rollback()
                 except Exception:
@@ -978,8 +840,8 @@ async def upload_form(
                     azure_storage.delete_from_url(url)
                 except Exception:
                     pass
-        print(f"[UPLOADFORM ERROR] {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+
+        raise HTTPException(status_code=500, detail="Unable to save the project.") from None
     finally:
         try:
             if upload_cur is not None:

@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from custom_layer_schema import ensure_custom_layer_schema
 from load_tests.common import db_connect, require_local_target, summary, timed_request
+from sessions import issue_token
 
 
 def check_legacy_migration():
@@ -52,18 +53,20 @@ def check_legacy_migration():
 def main():
     require_local_target()
     check_legacy_migration()
-    email = 'custom-layer-regression-' + uuid.uuid4().hex + '@example.invalid'
+    username = 'layers_' + uuid.uuid4().hex
+    email = username + '@example.invalid'
     geometry = {'type':'FeatureCollection', 'features':[]}
     payload = dict(user_email=email, service_key='probe', label='Probe',
                    url='uploaded://probe', type='uploaded', folder='Probe/Water',
                    geojson=json.dumps(geometry))
     results = []
 
-    def request(method, path, expected=200, **kwargs):
-        result = timed_request(method, '/arcgis'+path, **kwargs)
-        assert result['status'] == expected, result
+    def request(method, path, expected=200, *, guest=False, **kwargs):
+        headers = {} if guest else {'Authorization': f'Bearer {session}'}
+        result = timed_request(method, '/arcgis'+path, headers=headers, **kwargs)
+        assert result['status'] == expected, (method, path, expected, result['status'])
         if expected == 200:
-            assert result['ok'], result
+            assert result['ok'], (method, path)
             results.append(result)
         return result['body']
 
@@ -73,8 +76,17 @@ def main():
         return request('GET', '/custom-layers' if kind == 'layers' else '/custom-folders', params={'user_email':email})
 
     try:
+        with db_connect() as connection, connection.cursor() as cursor:
+            cursor.execute('LOCK TABLE Users IN SHARE ROW EXCLUSIVE MODE')
+            cursor.execute('''INSERT INTO Users (UserID, Username, Email, HashedPassword, Salt)
+                              SELECT COALESCE(MAX(UserID), 0) + 1, %s, %s, %s, %s FROM Users
+                              RETURNING UserID''', (username, email, 'fixture', b'fixture'))
+            session = issue_token(cursor, cursor.fetchone()[0])
+        request('POST', '/custom-layers/save', expected=401, guest=True, json=payload)
+        request('GET', '/custom-folders', expected=401, guest=True, params={'user_email': email})
         for _ in range(3):
             operation('save')
+        request('GET', '/custom-layers', expected=401, guest=True, params={'user_email': email})
         # Same four-request overlap that failed before this fix: 5 batches,
         # 10 idempotent saves plus 10 library/folder reads, concurrency 4.
         for _ in range(5):
@@ -139,16 +151,19 @@ def main():
                            (email, 'Imports/%'))
             assert {row[0] for row in cursor.fetchall()} == {'Imports/Areas', first, second}
         print('PASS: same-name ZIP imports use separate folders, retries reuse a folder, and the failed save leaves no folder', flush=True)
-        print(json.dumps({'functional_sample': summary(results), 'expected_rejections': {'400': 1, '404': 1, '500': 1}}, indent=2), flush=True)
+        print(json.dumps({'functional_sample': summary(results), 'expected_rejections': {'400': 1, '401': 3, '404': 1, '500': 1}}, indent=2), flush=True)
     finally:
         with db_connect() as connection, connection.cursor() as cursor:
             for table in ('user_custom_layers','user_custom_folders'):
                 cursor.execute(f'DELETE FROM {table} WHERE user_email=%s',(email,))
+            cursor.execute('DELETE FROM Users WHERE Email=%s', (email,))
         with db_connect() as connection, connection.cursor() as cursor:
             for table in ('user_custom_layers','user_custom_folders'):
                 cursor.execute(f'SELECT COUNT(*) FROM {table} WHERE user_email=%s',(email,))
                 assert cursor.fetchone()[0] == 0, table
-        print('PASS: fixture layers and folders remaining: 0', flush=True)
+            cursor.execute('SELECT COUNT(*) FROM Users WHERE Email=%s', (email,))
+            assert cursor.fetchone()[0] == 0
+        print('PASS: fixture layers, folders and accounts remaining: 0', flush=True)
 
 
 if __name__ == '__main__':

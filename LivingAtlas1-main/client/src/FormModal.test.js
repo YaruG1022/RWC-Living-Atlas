@@ -1,10 +1,11 @@
-jest.mock('./appDialogs', () => ({ showAppAlert: jest.fn(), showAppConfirm: jest.fn() }));
-import { showAppAlert } from './appDialogs';
+import { showAppAlert, showAppConfirm } from './appDialogs';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import FormModal from './FormModal';
 import api from './api';
+import { readProjectDraft } from './projectDraft';
 
+jest.mock('./appDialogs', () => ({ showAppAlert: jest.fn(), showAppConfirm: jest.fn() }));
 jest.mock('./api', () => ({ post: jest.fn() }));
 jest.mock('./RichTextEditor', () => () => null);
 jest.mock('./PolygonDrawingModal', () => () => null);
@@ -16,17 +17,22 @@ jest.mock('react-modal', () => ({ __esModule: true, default: ({ isOpen, children
 
 const account = { username: 'river-researcher', email: 'different.email@example.invalid' };
 const view = props => <FormModal isOpen {...props} />;
-const field = name => screen.getByRole('dialog').querySelector(`[name="${name}"]`);
+const field = name => screen.getByLabelText({
+    name: /Author Name/, title: /Title/, contact_email: /Contact Email/, latitude: /Latitude/,
+    longitude: /Longitude/, tags: 'Tags (optional):', is_public: 'Visibility:',
+}[name]);
 const fillProject = () => {
     for (const [name, value] of Object.entries({ name: 'Project author', title: 'River project', latitude: '46', longitude: '-117' })) {
         fireEvent.change(field(name), { target: { value } });
     }
 };
-const submit = () => fireEvent.submit(screen.getByRole('dialog').querySelector('form'));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
 beforeEach(() => {
+    sessionStorage.clear();
     jest.clearAllMocks();
     showAppAlert.mockReset().mockResolvedValue(true);
+    showAppConfirm.mockReset().mockResolvedValue(true);
     api.post.mockResolvedValue({ data: { card_id: 101 } });
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -48,11 +54,19 @@ test('uses the current account when login arrives after the modal mounted', asyn
     await waitFor(() => expect(showAppAlert).toHaveBeenCalledWith('Upload Successful'));
 });
 
-test('switching accounts uses the new username and email together', async () => {
-    const { rerender } = render(view(account));
+test('switching accounts closes the old draft and uses only the new username and email on reopen', async () => {
+    const onRequestClose = jest.fn();
+    const next = { username: 'new-contributor', email: 'new@example.invalid', onRequestClose };
+    const { rerender } = render(view({ ...account, onRequestClose }));
     fillProject();
-    rerender(view({ username: 'new-contributor', email: 'new@example.invalid' }));
+    rerender(view(next));
+    expect(onRequestClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    rerender(view({ ...next, isOpen: false }));
+    rerender(view(next));
+    expect(field('title')).toHaveValue('');
     expect(field('contact_email').value).toBe('new@example.invalid');
+    fillProject();
     submit();
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
     expect(api.post.mock.calls[0][1].get('username')).toBe('new-contributor');
@@ -111,13 +125,79 @@ test('a private upload sends the boolean value understood by the backend', async
     expect(api.post.mock.calls[0][1].get('is_public')).toBe('false');
 });
 
+test('Enter and commas add tags below the field, and saving includes the unfinished tag once', async () => {
+    const { rerender } = render(view(account));
+    fillProject();
+    const input = screen.getByLabelText('Tags (optional):');
+    fireEvent.change(input, { target: { value: ' River ' } });
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+    expect(input).toHaveValue('');
+    const tags = screen.getByRole('list', { name: 'Project tags' });
+    expect(input.compareDocumentPosition(tags) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'Ecology' } });
+    fireEvent.keyDown(input, { key: ',' });
+    fireEvent.input(input, { inputType: 'insertFromPaste', target: { value: 'river, flood plain, Watershed' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+    expect(input).toHaveValue('');
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag Ecology' }));
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: ' forest ' } });
+    expect(api.post).not.toHaveBeenCalled();
+    submit();
+    await waitFor(() => expect(showAppAlert).toHaveBeenCalledWith('Upload Successful'));
+    expect(api.post.mock.calls[0][1].getAll('tags')).toEqual(['River, flood plain, forest']);
+    rerender(view({ ...account, isOpen: false }));
+    rerender(view(account));
+    expect(field('tags')).toHaveValue('');
+    expect(screen.queryByRole('list', { name: 'Project tags' })).toBeNull();
+});
+
+test('composition confirmation does not add a tag, and confirmed Cancel resets tags and unfinished input', async () => {
+    const onRequestClose = jest.fn();
+    const { rerender } = render(view({ ...account, onRequestClose }));
+    const input = field('tags');
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: '河流' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    expect(input).toHaveValue('河流');
+    expect(screen.queryByRole('list', { name: 'Project tags' })).toBeNull();
+    fireEvent.change(input, { target: { value: '河流，地图' } });
+    expect(screen.getByRole('button', { name: 'Remove tag 河流' })).toBeInTheDocument();
+    expect(input).toHaveValue('地图');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(onRequestClose).toHaveBeenCalledTimes(1));
+    expect(showAppConfirm).toHaveBeenCalledTimes(1);
+    rerender(view({ ...account, isOpen: false }));
+    rerender(view(account));
+    expect(field('tags')).toHaveValue('');
+    expect(screen.queryByRole('list', { name: 'Project tags' })).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+test('location controls expose the active placement and keyboard-accessible pickers open once', () => {
+    render(view(account));
+    expect(screen.getByRole('button', { name: 'Single Point', pressed: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Polygon Area' }));
+    expect(screen.getByRole('button', { name: 'Polygon Area', pressed: true })).toBeInTheDocument();
+    const imageClick = jest.spyOn(screen.getByLabelText('Project images'), 'click');
+    const fileClick = jest.spyOn(screen.getByLabelText('Project files'), 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Images' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Files' }));
+    expect(imageClick).toHaveBeenCalledTimes(1);
+    expect(fileClick).toHaveBeenCalledTimes(1);
+    expect(api.post).not.toHaveBeenCalled();
+});
+
 test('project creation generates from unsaved links and files without submitting the project', async () => {
     api.post.mockResolvedValue({ data: { description: 'Draft from the survey.' } });
     render(view(account));
     fireEvent.change(field('title'), { target: { value: 'River survey' } });
     fireEvent.change(screen.getByPlaceholderText('URL'), { target: { value: 'https://example.invalid/survey' } });
     const file = new File(['survey results'], 'survey.txt', { type: 'text/plain' });
-    const fileInput = screen.getByRole('dialog').querySelector('input[type="file"]:not([accept])');
+    const fileInput = screen.getByLabelText('Project files');
     fireEvent.change(fileInput, { target: { files: [file] } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate with AI' }));
     await screen.findByText('Draft added to Description.');
@@ -146,10 +226,11 @@ test('large images get bounded previews; partial uploads retry only failures wit
     fillProject();
     const first = new File([new Uint8Array(11 * 1024 * 1024)], 'first.png', { type: 'image/png' });
     const second = new File(['second'], 'second.png', { type: 'image/png' });
-    fireEvent.change(screen.getByRole('dialog').querySelector('input[type="file"][accept^="image/"]'), { target: { files: [first, second] } });
+    fireEvent.change(screen.getByLabelText('Project images'), { target: { files: [first, second] } });
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Adjust framing' })).toHaveLength(2));
     submit();
     const retry = await screen.findByRole('button', { name: 'Retry remaining images' });
+    expect(readProjectDraft(account.email)).toBeNull();
     await waitFor(() => expect(retry.disabled).toBe(false));
     expect(screen.getByText(/Project created. Some images failed/)).toBeTruthy();
     const token = api.post.mock.calls.find(([url, body]) => url === '/uploadCardImage' && body.get('image').name === 'second.png')[1].get('upload_token');

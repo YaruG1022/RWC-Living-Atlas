@@ -3,7 +3,7 @@
   "id": "detail-view",
   "title": "Project Detail View",
   "navigationLabel": "Project Detail View",
-  "summary": "The full-screen modal with editing, images, files, and ArcGIS layers.",
+  "summary": "Manage project visibility, comments, photos, files and linked layers.",
   "manualPath": "/user-manual?section=detail-view",
   "blocks": [
     {
@@ -57,7 +57,7 @@
       "content": [
         {
           "type": "text",
-          "text": "At the top of the Detail View, Edit, Download PDF and Delete sit on the left; Help, Onboarding and Close sit on the right:"
+          "text": "The toolbar puts project actions on the left and Help, Onboarding and Close on the right."
         },
         {
           "type": "break"
@@ -77,7 +77,7 @@
         },
         {
           "type": "text",
-          "text": " (pencil icon) — sign in as the project owner or an administrator to modify project content"
+          "text": " (pencil icon) — edit your own project. Administrators can also edit public projects."
         },
         {
           "type": "break"
@@ -117,7 +117,22 @@
         },
         {
           "type": "text",
-          "text": " (trash icon) — sign in as the project owner or an administrator to permanently delete the project"
+          "text": " (trash icon) — permanently delete your own project and its comments. Administrators can also delete public projects."
+        },
+        {
+          "type": "break"
+        },
+        {
+          "type": "text",
+          "text": "• "
+        },
+        {
+          "type": "strong",
+          "content": [{ "type": "text", "text": "Comments" }]
+        },
+        {
+          "type": "text",
+          "text": " (speech bubbles) — anyone can read a public discussion. Sign in, write up to 2,000 characters and choose Post comment. Newest comments appear first. Use Load older comments to see earlier posts. The project creator and administrators can select the trash icon and confirm Delete comment on a public project. Only the creator can access a private discussion. Choose Back to project to return. If you have an unposted comment, choose Cancel to keep writing or Discard to leave."
         },
         {
           "type": "break"
@@ -184,7 +199,7 @@
         },
         {
           "type": "text",
-          "text": "Edit and Delete require you to be the project owner or an administrator."
+          "text": "Only the creator can open, edit or delete a private project. Administrators can manage public projects and any project they own."
         }
       ]
     },
@@ -407,7 +422,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The dataset's full title is displayed in large bold text below the gallery. The category label (River, Watershed, Places, Other, or Uncategorized) appears in smaller muted text below. In edit mode the title becomes an input field and the category becomes a dropdown."
+          "text": "The title appears below the gallery. Projects without images open directly to the title and project details. The category appears below the title when provided. In edit mode you can change the title or choose another category."
         }
       ]
     },
@@ -428,7 +443,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Dataset metadata is laid out in a two-column grid: Author, Project Creator, Contact Email, Funding, and Organization. Contact Email can differ from the signed-in creator's account email; changing it does not transfer ownership. Point coordinates appear in Map location. In edit mode metadata fields become editable inputs; Project Creator is read-only and cannot be changed."
+          "text": "Project details include the author, creator, contact email and any funding or organization the creator entered. Empty fields are hidden when you view a project. Changing Contact Email leaves ownership with the creator. Point coordinates appear under Map location."
         }
       ]
     },
@@ -505,7 +520,7 @@
         },
         {
           "type": "text",
-          "text": " dropdown sets the project to Public or Private."
+          "text": " dropdown lets the creator switch between Public and Private."
         }
       ]
     },
@@ -799,7 +814,7 @@
         },
         {
           "type": "text",
-          "text": " are edited as pills, each with its own"
+          "text": " appear below the field, each with its own"
         },
         {
           "type": "strong",
@@ -812,7 +827,7 @@
         },
         {
           "type": "text",
-          "text": " remove button; type into the inline input and press"
+          "text": " remove button. Type a new tag and press"
         },
         {
           "type": "strong",
@@ -872,7 +887,14 @@
         },
         {
           "type": "text",
-          "text": " (only visible to you). In view mode tags appear as read-only pills and visibility is shown as plain text."
+          "text": " (only visible to the creator). This setting covers the location, images, files, comments and linked layers. External links keep their own permissions. Changing visibility cannot recall a copy someone already downloaded."
+        },
+        {
+          "type": "break"
+        },
+        {
+          "type": "text",
+          "text": "If the app reports previously published files, the project remains public. Contact the Atlas team about moving those files to private storage before trying again."
         }
       ]
     },
@@ -1135,7 +1157,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Every viewer has independent show/hide choices for each project’s linked ArcGIS and custom layers. Signed-in choices are saved to the account and restored when reopening the project. Visitor choices stay in this browser and are separate from signed-in accounts. New viewers start with layers hidden. A creator or administrator changing a checkbox only changes their own display; it does not change anyone else’s choice or remove the association. All linked layers on public projects remain available for viewers to enable, even if their creator has hidden them. Private projects remain limited to their creator and administrators. Shared uploads are displayed directly without being copied into the viewer’s personal library."
+          "text": "Anyone can turn on the layers linked to a public project, even when its creator has hidden them on their own map. Each checkbox changes your map only. Layers start hidden. Signed-in choices are saved to your account and visitor choices stay in this browser. Only the creator can open layers through a private project. Shared uploads stay in their original library. A layer linked to another public project remains available there."
         }
       ]
     }

@@ -82,6 +82,14 @@
     background: #edf1f5;
 }
 
+.admin-page .admin-badge-suspended {
+    display: block;
+    width: fit-content;
+    margin-top: 4px;
+    color: #804410;
+    background: #fff1da;
+}
+
 .admin-page .admin-actions-inline {
     display: flex;
     flex-wrap: wrap;
@@ -313,7 +321,11 @@
 }
 
 .admin-page .admin-users-table {
-    min-width: 950px;
+    min-width: 1040px;
+}
+
+.admin-page .admin-users-table .admin-actions-inline {
+    flex-wrap: nowrap;
 }
 
 .admin-page .admin-presence {

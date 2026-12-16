@@ -77,7 +77,7 @@ function Home(props) {
     const [itemExpanded, setItemExpanded] = useState(false);
     const [isChangelogOpen, setIsChangelogOpen] = useState(false);
     const [hasUnseenChangelog, setHasUnseenChangelog] = useState(() => {
-        return !localStorage.getItem('changelog_seen_v25');
+        return !localStorage.getItem('changelog_seen_v28');
     });
     const [isGeneralOnboardingOpen, setIsGeneralOnboardingOpen] = useState(false);
     const [isGeneralOnboardingTourOpen, setIsGeneralOnboardingTourOpen] = useState(false);
@@ -86,7 +86,7 @@ function Home(props) {
     const [isMapFullscreen, setIsMapFullscreen] = useState(false);
 
     const closeChangelog = () => {
-        localStorage.setItem('changelog_seen_v25', 'true');
+        localStorage.setItem('changelog_seen_v28', 'true');
         setHasUnseenChangelog(false);
         setIsChangelogOpen(false);
     };
@@ -976,8 +976,8 @@ function Home(props) {
                     await saveUserPreferences(props.email, mergedPreferences);
                     clearPendingLocalPreferences();
                 }
-            } catch (error) {
-                console.warn('[Home] Failed to load user preferences:', error);
+            } catch {
+                console.warn('[Home] Failed to load user preferences.');
             } finally {
                 if (!cancelled) {
                     setPreferencesLoaded(true);
@@ -1010,8 +1010,8 @@ function Home(props) {
                     cardPanelSide,
                     chatbotDisplayMode,
                 },
-            }).catch(error => {
-                console.warn('[Home] Failed to save user preferences:', error);
+            }).catch(() => {
+                console.warn('[Home] Failed to save user preferences.');
             });
         }, 300);
 
@@ -1149,6 +1149,7 @@ function Home(props) {
 
                 {/* Upload Panel */}
                 <ArcgisUploadPanel
+                    userEmail={props.isLoggedIn ? props.email : ''}
                     isOpen={isUploadPanelOpen}
                     onClose={() => setIsUploadPanelOpen(false)}
                     splitBottom={cardPanelSide === 'left' && !isCollapsed}

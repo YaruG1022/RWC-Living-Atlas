@@ -1,0 +1,97 @@
+.learn-more-tags-editor {
+    margin-bottom: 12px;
+    min-width: 0;
+}
+
+.Modal .learn-more-tags-editor > label {
+    display: block;
+    margin-bottom: 4px;
+    color: #1f2937;
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.learn-more-tags-editor input.learn-more-tag-input[type="text"] {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid #c6d2df;
+    border-radius: 6px;
+    background: #f9fafb;
+    color: #1f2937;
+    font-size: 14px;
+}
+
+.learn-more-tags-editor input.learn-more-tag-input[type="text"]:focus {
+    outline: 2px solid #437697;
+    outline-offset: 1px;
+    background: #fff;
+}
+
+.learn-more-tags-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.learn-more-tags-editor .learn-more-tags-chips {
+    margin-top: 8px;
+}
+
+.learn-more-tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 1px 2px 1px 10px;
+    border: 1px solid #cbdbe6;
+    border-radius: 14px;
+    background: #edf4f8;
+    color: #2c5069;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.learn-more-tag-chip-readonly {
+    padding: 3px 10px;
+}
+
+.learn-more-tag-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 24px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #46657e;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.learn-more-tag-chip-remove:hover {
+    background: #d3e3ee;
+    color: #163b54;
+}
+
+.learn-more-tag-chip-remove:focus-visible {
+    outline: 2px solid #437697;
+}
+
+@media (pointer: coarse) {
+    .learn-more-tag-chip-remove {
+        flex-basis: 32px;
+        height: 32px;
+    }
+
+    .learn-more-tags-editor input.learn-more-tag-input[type="text"] {
+        font-size: 16px;
+    }
+}

@@ -3,7 +3,7 @@
   "id": "add-card",
   "title": "Project Creation Form",
   "navigationLabel": "Project Creation Form",
-  "summary": "Create a new project with required metadata, location mode, images/files, and optional ArcGIS links.",
+  "summary": "Choose who can see a project, resume a draft, add research sites, attach files and link layers.",
   "manualPath": "/user-manual?section=add-card",
   "blocks": [
     {
@@ -92,7 +92,7 @@
         },
         {
           "type": "text",
-          "text": ". Once submitted, the new project appears in the Projects panel and is pinned to the map."
+          "text": ". After you submit the form, the new project appears in Projects and on the map for people who can view it."
         }
       ]
     },
@@ -126,7 +126,59 @@
         },
         {
           "type": "text",
-          "text": " button in the project panel toolbar. Login is required; if you are not logged in, a prompt appears instead. You can also open this form from map toolbar shortcuts (single point, polygon, image overlay) with location pre-filled. The form slides in as a side panel over the map."
+          "text": " button in Projects. Sign in when prompted. If you open the form from a map shortcut, it uses the points, polygon or image overlay you just placed."
+        }
+      ]
+    },
+    {
+      "id": "add-card-visibility-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Who can see your project?"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "add-card-visibility",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Check Visibility before adding sensitive locations or files. A new project starts as Public. Anyone can see its contact email, sites, images, attachments, comments and linked layers. Choose Private for a project only you can see. Your setting appears beside Submit. Select the setting to change it. External websites and files you share elsewhere keep their own access rules."
+        }
+      ]
+    },
+    {
+      "id": "add-card-draft-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Save and resume a draft"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "add-card-draft",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "The form saves one new project draft in this tab. Select Save draft to leave. Return through Add Project and choose Resume draft. If you start from the map, Resume with new location replaces the saved location. Creating the project clears the draft, even if some images still need to upload. Closing the tab, switching accounts, signing out or losing your sign-in also clears it."
+        }
+      ]
+    },
+    {
+      "id": "add-card-draft-files",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "A draft keeps text, point and polygon locations, and layer selections. When you resume, reselect files and images, place image overlays again and recreate file links in the description. If the form reports Draft not saved, keep it open and check browser storage. To discard your work, choose Cancel or Start over, then confirm Discard draft."
         }
       ]
     },
@@ -199,7 +251,7 @@
         },
         {
           "type": "text",
-          "text": " is optional and can be one of: River, Watershed, Places, or Other. Validation runs on submit and highlights any missing or invalid fields. Title, Organization, and Funding have a 255-character limit; Description is limited to 2000 plain-text characters. A point uses latitude/longitude with up to eight decimal places; a polygon needs at least three vertices; an image needs valid placement with four corners. If submission fails, review the form's validation message."
+          "text": " is optional. Choose River, Watershed, Places or Other. Author Name, Title, Organization and Funding can each include up to 255 characters. Description allows 2,000 plain-text characters. A point needs latitude and longitude with up to eight decimal places, a polygon needs at least three vertices, and an image needs four corners. Select Submit to check the form. It takes you to the first error and shows what to fix next to each invalid field."
         },
         {
           "type": "text",
@@ -276,7 +328,7 @@
         },
         {
           "type": "text",
-          "text": " (comma-separated) make projects discoverable in search and filter. None of these are required."
+          "text": " help people find your project. Type a tag and press Enter or a comma to add it below the field. You can also paste a comma-separated list. Select × to remove a tag. These fields are optional."
         },
         {
           "type": "text",
@@ -378,7 +430,7 @@
         },
         {
           "type": "text",
-          "text": " to click on the map and confirm a lat/lng coordinate, or enter coordinates manually. Choose"
+          "text": " for one or more sampling sites. Enter latitude and longitude for a single site, or select Add Points on Map to place several. Use Edit Points on Map to adjust coordinates or change each site's icon. Choose"
         },
         {
           "type": "text",
@@ -408,7 +460,7 @@
         },
         {
           "type": "text",
-          "text": " to place a PNG on the map with move/rotate/resize support. For polygon/image modes, centroid is stored as the project's primary location. Location is required for project submission."
+          "text": " to position an image on the map. A location is required. For a polygon or image, the center of the shape serves as the primary location."
         }
       ]
     },
@@ -572,7 +624,7 @@
         },
         {
           "type": "text",
-          "text": "to upload and place a supported image (PNG, JPG/JPEG, GIF, or WebP). After placement, use move/rotate/resize and click"
+          "text": " to place a PNG, JPG, JPEG, GIF or WebP file. Move, rotate or resize the image, then click"
         },
         {
           "type": "strong",
@@ -585,7 +637,7 @@
         },
         {
           "type": "text",
-          "text": ". The form stores four corner vertices and shows a saved summary."
+          "text": ". Check the image count and choose Edit Image Placement to adjust the corners."
         }
       ]
     },
@@ -606,7 +658,17 @@
       "content": [
         {
           "type": "text",
-          "text": "Upload one or more PNG, JPG, GIF, WebP or BMP images, up to 50 MiB and 160 megapixels each (BMPs: up to 40 MP). Originals are kept, and smaller display images are prepared automatically. Use Adjust framing to drag, zoom, or show the full image. Uploads run one at a time with progress; retry failed images without uploading completed ones or creating another project. The first image becomes the project's thumbnail for point/polygon projects. For image-overlay projects, the map representation image is managed separately, and these images are used for the Learn More gallery. Upload supporting files (PDFs, spreadsheets, etc., max 5 MB each) that viewers can download from the Project Detail View."
+          "text": "Upload one or more PNG, JPG, GIF, WebP or BMP images, up to 50 MiB and 160 megapixels each (BMPs: up to 40 MP). Originals are kept, and smaller display images are prepared automatically. Use Adjust framing to drag, zoom, or show the full image. The first image is the cover for points and polygons. An overlay uses a separate map image. Viewers can download supporting files up to 5 MB each."
+        }
+      ]
+    },
+    {
+      "id": "add-card-upload-help",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "If private storage is unavailable before creation, keep Private selected, save your draft and contact the Atlas team. If the project was created but photos failed, keep the form open and choose Retry remaining images. Completed uploads are kept. If you already closed the form, open the existing project and choose Edit to add missing images."
         }
       ]
     },
@@ -616,7 +678,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Linked ArcGIS Services"
+          "text": "Linked ArcGIS Services and Custom Layers"
         }
       ],
       "role": "feature-title"
@@ -638,13 +700,13 @@
           "content": [
             {
               "type": "text",
-              "text": "+ Link ArcGIS Service / Layer"
+              "text": "Link ArcGIS Service / Layer"
             }
           ]
         },
         {
           "type": "text",
-          "text": " to open the ArcGIS picker and browse by state. Linked items appear in the Project Detail View and can be toggled directly on the map from there. Multiple links can be added."
+          "text": " to browse by state. Choose Link Custom Layer to add a layer from your own library. Anyone who can open the project can view the linked data, even if you hide it on your map. If a link fails, open the saved project, choose Edit and add the missing link."
         }
       ]
     },

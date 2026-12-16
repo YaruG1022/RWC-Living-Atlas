@@ -5,9 +5,9 @@
 
 .user-manual {
   font-family: 'Roboto', sans-serif;
-  /* Sidebar width is responsive; center the remaining space */
-  margin-left: calc(var(--app-user-manual-nav-width) + (100vw - var(--app-user-manual-nav-width)) / 2 - 460px);
-  width: min(900px, calc(100vw - var(--app-user-manual-nav-width) - 48px));
+  /* Keep examples beside the fixed navigation even in narrow browser panels. */
+  margin-left: max(var(--app-user-manual-nav-width), calc((100% + var(--app-user-manual-nav-width)) / 2 - 450px));
+  width: min(900px, calc(100% - var(--app-user-manual-nav-width)));
   padding: 40px 24px 60px;
   color: #333;
 }
@@ -205,6 +205,7 @@ nav.um-nav-sidebar {
     right: 0;
     width: 100%;
     height: auto;
+    max-height: min(28vh, 180px);
     flex-direction: row;
     flex-wrap: wrap;
     border-right: none;
@@ -214,13 +215,15 @@ nav.um-nav-sidebar {
   }
   .um-layout {
     margin-left: 0;
-    margin-bottom: 60px; /* clear bottom nav */
+    margin-bottom: min(28vh, 180px);
   }
   .user-manual {
-    margin: 16px 16px 60px;
+    margin: 0;
+    padding: 24px 16px 40px;
     width: auto;
   }
   .um-nav-sidebar .um-nav-item {
+    width: auto;
     border-left: none;
     border-right: none;
     border-top: none;
@@ -395,7 +398,7 @@ nav.um-nav-sidebar {
 }
 
 /* Responsive */
-@media (max-width: 640px) {
+@media (max-width: 980px) {
   .um-feature-row {
     flex-direction: column;
     align-items: flex-start;
@@ -406,6 +409,7 @@ nav.um-nav-sidebar {
     flex: none;
     width: 100%;
     justify-content: flex-start;
+    overflow-x: auto;
   }
 }
 

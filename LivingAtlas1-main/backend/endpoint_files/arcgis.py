@@ -1,3 +1,4 @@
+from sessions import bearer_token
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel
@@ -757,6 +758,13 @@ class ReorderCustomLayersRequest(BaseModel):
     user_email: str
     order: List[Dict[str, Any]]  # [{ service_key, folder, sort_order }]
 
+def _require_library_owner(cursor, token, user_email, *, writing=False):
+    from sessions import require_account, require_write_account
+    authenticate = require_write_account if writing else require_account
+    if authenticate(cursor, token)[1] != user_email:
+        raise HTTPException(403, "This library belongs to another account.")
+
+
 def _custom_layer_database():
     """Keep each request's transaction and result sets separate from other routes."""
     connection = get_request_connection()
@@ -799,8 +807,9 @@ def _reserve_custom_layer_folder(cur, user_email, preferred_folder):
 
 
 @arcgis_router.post("/custom-layers/save")
-def save_custom_layer(request: SaveCustomLayerRequest, database=Depends(_custom_layer_database)):
+def save_custom_layer(request: SaveCustomLayerRequest, database=Depends(_custom_layer_database), token=Depends(bearer_token)):
     conn, cur = database
+    _require_library_owner(cur, token, request.user_email, writing=True)
     if not request.user_email or not request.user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
     if not request.service_key or not request.service_key.strip():
@@ -876,9 +885,10 @@ def save_custom_layer(request: SaveCustomLayerRequest, database=Depends(_custom_
 @arcgis_router.get("/custom-layers")
 def get_custom_layers(
     user_email: str = Query(..., description="User email"),
-    database=Depends(_custom_layer_database),
+    database=Depends(_custom_layer_database), token=Depends(bearer_token),
 ):
     conn, cur = database
+    _require_library_owner(cur, token, user_email)
     if not user_email or not user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
 
@@ -901,13 +911,14 @@ def get_custom_layers(
 @arcgis_router.get("/custom-layers/geojson")
 def get_custom_layer_geojson(
     user_email: str = Query(..., description="User email"),
-    database=Depends(_custom_layer_database),
+    database=Depends(_custom_layer_database), token=Depends(bearer_token),
     service_key: str = Query(..., description="Custom layer service key"),
 ):
     """Feature data of a single uploaded custom layer. Kept out of the
     /custom-layers list response so that panel load stays small — uploaded
     shapefiles are routinely multi-megabyte."""
     conn, cur = database
+    _require_library_owner(cur, token, user_email)
     if not user_email or not user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
     if not service_key or not service_key.strip():
@@ -930,8 +941,9 @@ def get_custom_layer_geojson(
         raise HTTPException(status_code=500, detail="Failed to load custom layer geojson. Please try again.")
 
 @arcgis_router.delete("/custom-layers")
-def delete_custom_layer(request: DeleteCustomLayerRequest, database=Depends(_custom_layer_database)):
+def delete_custom_layer(request: DeleteCustomLayerRequest, database=Depends(_custom_layer_database), token=Depends(bearer_token)):
     conn, cur = database
+    _require_library_owner(cur, token, request.user_email, writing=True)
     if not request.user_email or not request.user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
 
@@ -953,9 +965,10 @@ def delete_custom_layer(request: DeleteCustomLayerRequest, database=Depends(_cus
         raise HTTPException(status_code=500, detail="Failed to delete custom layer. Please try again.")
 
 @arcgis_router.put("/custom-layers/reorder")
-def reorder_custom_layers(request: ReorderCustomLayersRequest, database=Depends(_custom_layer_database)):
+def reorder_custom_layers(request: ReorderCustomLayersRequest, database=Depends(_custom_layer_database), token=Depends(bearer_token)):
     """Batch-update sort_order (and optionally folder) for a user's custom layers."""
     conn, cur = database
+    _require_library_owner(cur, token, request.user_email, writing=True)
     if not request.user_email or not request.user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
 
@@ -991,9 +1004,10 @@ class SaveLayerOrderRequest(BaseModel):
     layer_order: List[int]  # ordered list of layer IDs
 
 @arcgis_router.put("/custom-layers/layer-order")
-def save_layer_order(request: SaveLayerOrderRequest, database=Depends(_custom_layer_database)):
+def save_layer_order(request: SaveLayerOrderRequest, database=Depends(_custom_layer_database), token=Depends(bearer_token)):
     """Save the display order of layers within a specific custom service."""
     conn, cur = database
+    _require_library_owner(cur, token, request.user_email, writing=True)
     if not request.user_email or not request.user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
     if not request.service_key or not request.service_key.strip():
@@ -1035,8 +1049,9 @@ class RenameCustomFolderRequest(BaseModel):
     new_name: str
 
 @arcgis_router.get("/custom-folders")
-def get_custom_folders(user_email: str = Query(..., description="User email"), database=Depends(_custom_layer_database)):
+def get_custom_folders(user_email: str = Query(..., description="User email"), database=Depends(_custom_layer_database), token=Depends(bearer_token)):
     conn, cur = database
+    _require_library_owner(cur, token, user_email)
     if not user_email or not user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
     try:
@@ -1052,8 +1067,9 @@ def get_custom_folders(user_email: str = Query(..., description="User email"), d
         raise HTTPException(status_code=500, detail="Failed to load custom folders. Please try again.")
 
 @arcgis_router.post("/custom-folders")
-def create_custom_folder(request: CreateFolderRequest, database=Depends(_custom_layer_database)):
+def create_custom_folder(request: CreateFolderRequest, database=Depends(_custom_layer_database), token=Depends(bearer_token)):
     conn, cur = database
+    _require_library_owner(cur, token, request.user_email, writing=True)
     if not request.user_email or not request.user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
     if not request.folder_name or not request.folder_name.strip():
@@ -1076,8 +1092,9 @@ def create_custom_folder(request: CreateFolderRequest, database=Depends(_custom_
         raise HTTPException(status_code=500, detail="Failed to create folder. Please try again.")
 
 @arcgis_router.delete("/custom-folders")
-def delete_custom_folder(request: DeleteFolderRequest, database=Depends(_custom_layer_database)):
+def delete_custom_folder(request: DeleteFolderRequest, database=Depends(_custom_layer_database), token=Depends(bearer_token)):
     conn, cur = database
+    _require_library_owner(cur, token, request.user_email, writing=True)
     if not request.user_email or not request.user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
     try:
@@ -1098,8 +1115,9 @@ def delete_custom_folder(request: DeleteFolderRequest, database=Depends(_custom_
         raise HTTPException(status_code=500, detail="Failed to delete folder. Please try again.")
 
 @arcgis_router.put("/custom-folders/rename")
-def rename_custom_folder(request: RenameCustomFolderRequest, database=Depends(_custom_layer_database)):
+def rename_custom_folder(request: RenameCustomFolderRequest, database=Depends(_custom_layer_database), token=Depends(bearer_token)):
     conn, cur = database
+    _require_library_owner(cur, token, request.user_email, writing=True)
     if not request.user_email or not request.user_email.strip():
         raise HTTPException(status_code=400, detail="user_email is required")
     if not request.new_name or not request.new_name.strip():

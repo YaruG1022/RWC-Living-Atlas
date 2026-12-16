@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from database import conn, cur
-from account import get_bio, get_profile_image, update_bio, update_username, upload_profile_image
+from account import get_bio, get_profile_image, profileCards, update_bio, update_username, upload_profile_image
 import urllib.parse
 import requests
 
@@ -479,52 +479,6 @@ async def upload_account(
 
 
 
-@account_router.get("/profileCards")
-def profileCards(username: str):
-    cur.execute(f"""
-        SELECT 
-            u.Username,
-            u.Email,
-            c.Title,
-            cat.CategoryLabel,
-            c.DatePosted,
-            c.Description,
-            c.Organization,
-            c.Funding,
-            c.Link,
-            STRING_AGG(DISTINCT t.TagLabel, ', ') AS TagLabels,
-            c.Latitude,
-            c.Longitude,
-            COALESCE(
-                json_agg(
-                    DISTINCT jsonb_build_object(
-                        'fileid', f.fileid,
-                        'filename', f.filename,
-                        'file_link', f.file_link,
-                        'fileextension', f.fileextension,
-                        'filesize', f.filesize,
-                        'datesubmitted', f.datesubmitted
-                    )
-                ) FILTER (WHERE f.fileid IS NOT NULL),
-                '[]'
-            ) AS files
-        FROM Cards c
-        INNER JOIN Categories cat ON c.CategoryID = cat.CategoryID
-        LEFT JOIN Files f ON c.CardID = f.CardID
-        LEFT JOIN CardTags ct ON c.CardID = ct.CardID
-        LEFT JOIN Tags t ON ct.TagID = t.TagID
-        INNER JOIN Users u ON c.UserID = u.UserID
-        WHERE u.Username = %s
-        GROUP BY c.CardID, cat.CategoryLabel, u.Username, u.Email
-        ORDER BY c.CardID DESC;
-    """, (username,))
-
-    rows = cur.fetchall()
-    columns = [
-        "username", "email", "title", "category", "date", "description", "org", 
-        "funding", "link", "tags", "latitude", "longitude", "files"
-    ]
-    data = [dict(zip(columns, row)) for row in rows]
-    return {"data": data}
+account_router.add_api_route("/profileCards", profileCards, methods=["GET"])
 
 

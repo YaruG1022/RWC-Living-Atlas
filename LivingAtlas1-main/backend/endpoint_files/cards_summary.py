@@ -14,9 +14,9 @@ endpoints were removed.
 import re
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
-from database import get_connection
+from project_reads import read_cursor
 
 cards_summary_router = APIRouter(prefix="/cards", tags=["cards-summary"])
 
@@ -68,12 +68,8 @@ def get_card_context(question: str, max_cards: int = 12, force: bool = False) ->
     if not force and not _looks_like_card_question(question):
         return ""
 
-    connection = get_connection()
-    if connection is None:
-        return ""
-
     try:
-        with connection.cursor() as local_cur:
+        with read_cursor() as local_cur:
             # Category breakdown (public cards only)
             local_cur.execute(
                 """
@@ -177,19 +173,13 @@ def get_card_context(question: str, max_cards: int = 12, force: bool = False) ->
             label = "Matching cards" if terms else "Most recent cards"
             block += f"\n\n{label}:\n" + "\n".join(card_lines)
         return block
-    except Exception as exc:
-        # The connection is shared with the other endpoints, so clear any
-        # aborted transaction before handing it back.
-        try:
-            connection.rollback()
-        except Exception:
-            pass
-        print(f"[cards_summary] Card context warning: {exc}")
+    except Exception:
         return ""
 
 
 @cards_summary_router.get("/summary")
 def cards_summary(
+    response: Response,
     q: str = Query("", max_length=500),
     force: bool = Query(
         False,
@@ -200,4 +190,5 @@ def cards_summary(
         ),
     ),
 ):
+    response.headers["Cache-Control"] = "no-store"
     return {"context": get_card_context(q, force=force)}

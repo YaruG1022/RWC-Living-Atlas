@@ -84,6 +84,26 @@ def require_account(cursor, token, *, lock_user=False):
     return account
 
 
+def viewer_user_id(cursor, token):
+    """A guest can see public projects. Client-supplied email never grants access."""
+    return require_account(cursor, token)[0] if token else None
+
+
+def require_project_editor(cursor, card_id, account):
+    """Lock the project before changing an asset or association."""
+    cursor.execute("""
+        SELECT c.UserID, COALESCE(c.is_public, TRUE), u.Email
+        FROM Cards c JOIN Users u ON u.UserID = c.UserID
+        WHERE c.CardID = %s FOR UPDATE OF c
+    """, (card_id,))
+    row = cursor.fetchone()
+    if not row or (row[0] != account[0] and not row[1]):
+        raise HTTPException(404, "Project not found.")
+    if row[0] != account[0] and not account[2]:
+        raise HTTPException(403, "You cannot edit this project.")
+    return row
+
+
 def require_write_account(cursor, token, *, email=None):
     """Bind a personal write to the signed-in user for this transaction."""
     account = require_account(cursor, token, lock_user=True)

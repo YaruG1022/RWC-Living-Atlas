@@ -40,7 +40,7 @@ def read_owned_blob(url, directories):
         raise ValueError('the saved material is outside project storage')
 
     container, _, blob = unquote(relative).partition('/')
-    if container != azure_storage.AZURE_CONTAINER or not blob.startswith(tuple(directory + '/' for directory in directories)):
+    if container not in azure_storage.project_containers() or not blob.startswith(tuple(directory + '/' for directory in directories)):
         raise ValueError('the saved material is outside project storage')
     try:
         path = azure_storage._local_blob_path(blob, container)

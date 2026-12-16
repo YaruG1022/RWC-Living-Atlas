@@ -55,7 +55,7 @@ def _discussion(card_id, token, *, writing=False):
             if not card:
                 raise HTTPException(404, "Project not found.")
             can_delete = user_id is not None and (is_admin or user_id == card[0])
-            if not card[1] and not can_delete:
+            if not card[1] and user_id != card[0]:
                 raise HTTPException(404, "Project not found.")
             yield cursor, user_id, username, can_delete
     except HTTPException:

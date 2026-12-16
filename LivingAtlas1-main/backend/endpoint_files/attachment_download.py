@@ -19,7 +19,7 @@ def attachment_response(filename, url, extension='.zip'):
         parts = unquote(parsed.path.lstrip('/')).split('/', 1)
     else:
         raise HTTPException(status_code=404, detail='Attachment storage location is unavailable')
-    if len(parts) != 2 or parts[0] != azure_storage.AZURE_CONTAINER:
+    if len(parts) != 2 or parts[0] not in azure_storage.project_containers():
         raise HTTPException(status_code=404, detail='Attachment storage location is unavailable')
     try:
         path = azure_storage._local_blob_path(parts[1], parts[0])

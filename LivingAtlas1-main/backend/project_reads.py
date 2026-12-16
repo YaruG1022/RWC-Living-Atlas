@@ -1,0 +1,193 @@
+"""Read models for project lists, searches, profiles and maps."""
+
+from contextlib import contextmanager
+import logging
+
+from fastapi import HTTPException
+
+from database import get_request_connection, release_request_connection
+from sessions import viewer_user_id
+
+
+logger = logging.getLogger(__name__)
+
+# Apply this before aggregating, sorting or paging. A missing viewer ID matches
+# no owner, and administrators have no special access to private projects.
+VISIBLE_PROJECT = "(COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s)"
+
+
+@contextmanager
+def read_cursor():
+    connection = get_request_connection()
+    if connection is None:
+        raise HTTPException(503, "Database connection unavailable")
+    try:
+        with connection, connection.cursor() as cursor:
+            yield cursor
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Project read failed (%s)", type(exc).__name__)
+        raise HTTPException(500, "Could not load projects.") from None
+    finally:
+        release_request_connection(connection)
+
+
+@contextmanager
+def project_reader(response, token):
+    response.headers["Cache-Control"] = "private, no-store"
+    with read_cursor() as cursor:
+        yield cursor, viewer_user_id(cursor, token)
+
+
+# Use the same projection for filtered and unfiltered cards. An owner editing
+# search results must retain the original visibility, gallery and geometry.
+_PROJECTS = """
+    SELECT
+        u.Username,
+        u.Email,
+        COALESCE(c.ContactEmail, u.Email) AS contact_email,
+        COALESCE(c.Name, '') AS Name,
+        c.Title,
+        c.CardID,
+        cat.CategoryLabel,
+        COALESCE(c.DatePosted, CURRENT_DATE) AS DatePosted,
+        c.Description,
+        c.Organization,
+        c.Funding,
+        c.Link,
+        COALESCE(c.LinkText, '') AS LinkText,
+        STRING_AGG(DISTINCT t.TagLabel, ', ') AS TagLabels,
+        c.Latitude,
+        c.Longitude,
+        c.Thumbnail_Link,
+        COALESCE(c.LocationType, 'point') AS LocationType,
+        COALESCE(c.PolygonFillColor, '#0077c0') AS PolygonFillColor,
+        COALESCE(c.PolygonLineStyle, 'solid') AS PolygonLineStyle,
+        COALESCE(
+            (
+                SELECT json_agg(
+                    jsonb_build_object(
+                        'imageID', ci.ImageID,
+                        'url', ci.ImageURL,
+                        'original_url', COALESCE(ci.OriginalURL, ci.ImageURL),
+                        'width', ci.ImageWidth, 'height', ci.ImageHeight,
+                        'presentation', ci.Presentation,
+                        'displayOrder', ci.DisplayOrder,
+                        'alt', ci.AltText
+                    )
+                    ORDER BY ci.DisplayOrder ASC, ci.ImageID ASC
+                )
+                FROM CardImages ci
+                WHERE ci.CardID = c.CardID
+            ),
+            '[]'
+        ) AS images,
+        COALESCE(
+            json_agg(
+                DISTINCT jsonb_build_object(
+                    'fileid', f.fileid,
+                    'filename', f.filename,
+                    'fileextension', f.fileextension
+                )
+            ) FILTER (WHERE f.fileid IS NOT NULL),
+            '[]'
+        ) AS files,
+        COALESCE(
+            (
+                SELECT json_agg(
+                    jsonb_build_object(
+                        'lat', pv.Latitude,
+                        'lng', pv.Longitude,
+                        'ring', COALESCE(pv.RingIndex, 0),
+                        'fillColor', COALESCE(pv.FillColor, c.PolygonFillColor, '#0077c0'),
+                        'fillOpacity', COALESCE(pv.FillOpacity, 0.2),
+                        'lineStyle', COALESCE(pv.LineStyle, c.PolygonLineStyle, 'solid'),
+                        'icon', pv.Icon,
+                        'markerColor', pv.FillColor,
+                        'markerOpacity', pv.FillOpacity
+                    )
+                    ORDER BY COALESCE(pv.RingIndex, 0) ASC, pv.VertexOrder ASC
+                )
+                FROM CardPolygonVertices pv
+                WHERE pv.CardID = c.CardID
+            ),
+            '[]'
+        ) AS polygon_vertices,
+        COALESCE(c.is_public, TRUE) AS is_public,
+        COALESCE(c.GalleryLayout, 'featured') AS gallery_layout,
+        c.GalleryImageIDs AS gallery_image_ids
+    FROM Cards c
+    INNER JOIN Categories cat ON c.CategoryID = cat.CategoryID
+    LEFT JOIN Files f ON c.CardID = f.CardID
+    LEFT JOIN CardTags ct ON c.CardID = ct.CardID
+    LEFT JOIN Tags t ON ct.TagID = t.TagID
+    INNER JOIN Users u ON c.UserID = u.UserID
+"""
+_COLUMNS = (
+    "username", "email", "contact_email", "name", "title", "cardID", "category", "date", "description",
+    "org", "funding", "link", "link_text", "tags", "latitude", "longitude", "thumbnail_link",
+    "location_type", "polygon_fill_color", "polygon_line_style", "images", "files", "polygon_vertices",
+    "is_public", "gallery_layout", "gallery_image_ids",
+)
+
+
+def _ordering(sort, params):
+    mode, *coords = (sort or "").split(",")
+    if mode in ("ClosestToPin", "ClosestToMe"):
+        try:
+            lat, lng = map(float, coords)
+            if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422, "Provide a valid latitude and longitude to sort by distance.") from None
+        params.update(lat=lat, lng=lng)
+        return "POWER(c.Latitude - %(lat)s, 2) + POWER(c.Longitude - %(lng)s, 2), c.CardID DESC"
+    if mode in ("RecentlyAdded", "NewestFirst"):
+        return "c.DatePosted DESC, c.CardID DESC"
+    if mode == "OldestFirst":
+        return "c.DatePosted ASC, c.CardID ASC"
+    return "c.CardID DESC"
+
+
+def list_projects(response, token, *, title=None, username=None, category=None,
+                  tags=None, sort=None, limit=None, offset=0):
+    conditions = [VISIBLE_PROJECT]
+    params = {"limit": limit, "offset": offset}
+    if username is not None:
+        conditions.append("u.Username = %(username)s")
+        params["username"] = username
+    if title:
+        conditions.append("c.Title ILIKE %(title)s")
+        params["title"] = f"%{title}%"
+    if category:
+        conditions.append("LOWER(cat.CategoryLabel) = LOWER(%(category)s)")
+        params["category"] = category
+    labels = sorted({tag.strip().lower() for tag in (tags or "").split(",") if tag.strip()})
+    if labels:
+        conditions.append("""
+            (SELECT COUNT(DISTINCT LOWER(tag.TagLabel))
+             FROM CardTags matched
+             JOIN Tags tag ON tag.TagID = matched.TagID
+             WHERE matched.CardID = c.CardID AND LOWER(tag.TagLabel) = ANY(%(tags)s)) = %(tag_count)s
+        """)
+        params.update(tags=labels, tag_count=len(labels))
+
+    order = _ordering(sort, params)
+    # Only fixed SQL fragments are interpolated. All user values are bound.
+    query = _PROJECTS + f"""
+        WHERE {" AND ".join(conditions)}
+        GROUP BY c.CardID, cat.CategoryLabel, u.Username, u.Email, c.Name
+        ORDER BY {order}
+        LIMIT %(limit)s OFFSET %(offset)s
+    """
+    with project_reader(response, token) as (cursor, viewer_id):
+        cursor.execute(query, {**params, "viewer_id": viewer_id})
+        rows = cursor.fetchall()
+
+    cards = [dict(zip(_COLUMNS, row)) for row in rows]
+    for card in cards:
+        for file in card.get("files") or []:
+            if file.get("filename") and file["filename"].lower().endswith(".zip"):
+                file["filename"] = file["filename"][:-4]
+    return {"data": cards}

@@ -14,7 +14,7 @@ load_local_config()
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+
 
 
 
@@ -101,8 +101,15 @@ app.include_router(images_router)
 app.include_router(cards_summary_router)
 app.include_router(atlas_summary_router)
 
-os.makedirs("uploads", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+# The image router resolves /uploads through card ownership, including legacy local paths.
+@app.middleware("http")
+async def protect_personal_responses(request, call_next):
+    response = await call_next(request)
+    if request.headers.get("authorization") or request.url.path.startswith((
+        "/uploads/", "/downloadFile", "/cardImageProxy/", "/imageUrlProxy", "/cardImages/", "/cardArcGISLinks",
+    )):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 

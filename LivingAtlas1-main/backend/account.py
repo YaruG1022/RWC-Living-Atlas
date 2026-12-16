@@ -11,6 +11,7 @@ from database import conn, cur, get_request_connection, release_request_connecti
 from pydantic import BaseModel, Field, StrictBool
 from typing import Dict, Any
 from contextlib import contextmanager
+from project_reads import list_projects
 import json
 import logging
 import psycopg2
@@ -860,63 +861,14 @@ def update_username(request: UpdateUsernameRequest, token: str = Depends(bearer_
 
 
 @account_router.get("/profileCards")
-def profileCards(username: str):
-    cur.execute("""
-        SELECT 
-            u.Username,
-            u.Email,
-            c.Title,
-            cat.CategoryLabel,
-            c.DatePosted,
-            c.Description,
-            c.Organization,
-            c.Funding,
-            c.Link,
-            STRING_AGG(DISTINCT t.TagLabel, ', ') AS TagLabels,
-            c.Latitude,
-            c.Longitude,
-            c.Thumbnail_Link,
-            -- Multi-image support: aggregate images from CardImages table
-            COALESCE(
-                json_agg(
-                    DISTINCT jsonb_build_object(
-                        'url', ci.ImageURL,
-                        'alt', ci.AltText,
-                        'order', ci.DisplayOrder
-                    )
-                    ORDER BY ci.DisplayOrder ASC
-                ) FILTER (WHERE ci.ImageID IS NOT NULL),
-                '[]'
-            ) AS images,
-            COALESCE(
-                json_agg(
-                    DISTINCT jsonb_build_object(
-                        'fileID', f.FileID,
-                        'filename', f.FileName,
-                        'fileLink', f.FileLink,
-                        'fileEXT', f.FileExtension
-                    )
-                ) FILTER (WHERE f.FileID IS NOT NULL),
-                '[]'
-            ) AS files
-        FROM Cards c
-        INNER JOIN Categories cat ON c.CategoryID = cat.CategoryID
-        LEFT JOIN CardImages ci ON c.CardID = ci.CardID
-        LEFT JOIN Files f ON c.CardID = f.CardID
-        LEFT JOIN CardTags ct ON c.CardID = ct.CardID
-        LEFT JOIN Tags t ON ct.TagID = t.TagID
-        INNER JOIN Users u ON c.UserID = u.UserID
-        WHERE u.Username = %s
-        GROUP BY c.CardID, cat.CategoryLabel, u.Username, u.Email, c.Thumbnail_Link
-        ORDER BY c.CardID DESC;
-    """, (username,))
-
-    rows = cur.fetchall()
-    columns = [
-        "username", "email", "title", "category", "date", "description", "org",
-        "funding", "link", "tags", "latitude", "longitude", "thumbnail_link", "images", "files"
-    ]
-    data = [dict(zip(columns, row)) for row in rows]
-    return {"data": data}
+def profileCards(username: str, response: Response, token=Depends(optional_bearer_token)):
+    result = list_projects(response, token, username=username)
+    # Preserve the profile view's original field names for older clients.
+    for card in result["data"]:
+        for image in card["images"]:
+            image["order"] = image["displayOrder"]
+        for file in card["files"]:
+            file.update(fileID=file["fileid"], fileEXT=file["fileextension"])
+    return result
 
 

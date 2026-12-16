@@ -3,22 +3,35 @@ Endpoint for multi-image support
 Provides APIs to manage images in the CardImages table
 """
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, Form, Body
-from fastapi.responses import Response
-from database import conn, cur
+from fastapi import Depends, APIRouter, UploadFile, File, HTTPException, Form, Body
+from fastapi.responses import Response, FileResponse, StreamingResponse
+from database import cur, get_request_connection, release_request_connection
+from sessions import bearer_token, optional_bearer_token, require_write_account, require_project_editor, viewer_user_id
+from urllib.parse import urlparse, unquote, quote
 from typing import Optional
 import os
 import uuid
 import datetime
 import json
 import re
-import requests as _requests
+import logging
 from pathlib import Path
 from . import azure_storage
 from .image_processing import prepare_image, MAX_IMAGE_BYTES
 from .image_presentation import parse_presentation
 
 images_router = APIRouter()
+
+def _image_store():
+    connection = get_request_connection()
+    if connection is None:
+        raise HTTPException(503, "Project images are temporarily unavailable.")
+    try:
+        with connection.cursor() as cursor:
+            yield connection, cursor
+    finally:
+        release_request_connection(connection)
+
 
 # Configure image storage directory (used as local fallback only)
 IMAGE_UPLOAD_DIR = "uploads/card_images"
@@ -49,18 +62,19 @@ def allowed_file(filename: str) -> bool:
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
-def save_image_asset(file: UploadFile):
+def save_image_asset(file: UploadFile, *, private=False):
     if not allowed_file(file.filename):
         raise HTTPException(415, detail="Use a PNG, JPG, WebP, GIF or BMP image.")
     original, display, width, height = prepare_image(file)
     key = uuid.uuid4().hex
     source_name = f"{IMAGE_FOLDER}/originals/{key}.{file.filename.rsplit('.', 1)[1].lower()}"
     display_name = f"{IMAGE_FOLDER}/{key}.webp"
+    options = {'container': azure_storage.project_container(True)} if private else {}
     uploaded = []
     try:
-        original_url = azure_storage.upload_bytes(source_name, original, file.content_type or 'application/octet-stream')
+        original_url = azure_storage.upload_bytes(source_name, original, file.content_type or 'application/octet-stream', **options)
         uploaded.append(original_url)
-        url = azure_storage.upload_bytes(display_name, display, 'image/webp')
+        url = azure_storage.upload_bytes(display_name, display, 'image/webp', **options)
         uploaded.append(url)
         return {'url': url, 'original_url': original_url, 'width': width, 'height': height}
     except Exception:
@@ -108,7 +122,8 @@ async def upload_card_image(
     altText: str = Form(default=""),
     image: UploadFile = File(...),
     presentation: str = Form('{}'),
-    upload_token: Optional[str] = Form(None)
+    upload_token: Optional[str] = Form(None),
+    token=Depends(bearer_token), database=Depends(_image_store),
 ):
     """
     Upload a new image for a card
@@ -121,6 +136,8 @@ async def upload_card_image(
     Returns:
         Created image record with ImageID and ImageURL
     """
+    conn, cur = database
+    _, public, _ = require_project_editor(cur, cardID, require_write_account(cur, token))
     asset = None
     framing = parse_presentation(presentation)
     if upload_token and not re.fullmatch(r'[A-Za-z0-9-]{1,64}', upload_token):
@@ -135,8 +152,8 @@ async def upload_card_image(
             if existing:
                 conn.rollback()
                 return {'success': True, 'imageID': existing[0], 'imageURL': existing[1], 'original_url': existing[2], 'width': existing[3], 'height': existing[4], 'presentation': existing[5]}
-        reserve_image_slots(cardID, 1)
-        asset = save_image_asset(image)
+        reserve_image_slots(cardID, 1, cursor=cur)
+        asset = save_image_asset(image, private=not public)
         image_url = asset['url']
         
         # Get next display order
@@ -155,7 +172,7 @@ async def upload_card_image(
         
         image_id = cur.fetchone()[0]
 
-        sync_gallery_thumbnail(cardID)
+        sync_gallery_thumbnail(cardID, cursor=cur)
         conn.commit()
         
         return {
@@ -184,7 +201,8 @@ async def upload_card_image(
 async def upload_card_images(
     cardID: int = Form(...),
     altTexts: Optional[str] = Form(None),
-    images: list[UploadFile] = File(...)
+    images: list[UploadFile] = File(...),
+    token=Depends(bearer_token), database=Depends(_image_store),
 ):
     """
     Upload multiple images for a card in one request.
@@ -197,12 +215,14 @@ async def upload_card_images(
     Returns:
         Created image records with ImageID and ImageURL
     """
+    conn, cur = database
+    _, public, _ = require_project_editor(cur, cardID, require_write_account(cur, token))
     saved_assets = []
     try:
         if not images:
             raise HTTPException(status_code=400, detail="No images provided")
 
-        reserve_image_slots(cardID, len(images))
+        reserve_image_slots(cardID, len(images), cursor=cur)
 
         alt_text_values = []
         if altTexts:
@@ -216,7 +236,7 @@ async def upload_card_images(
 
         created_images = []
         for index, image in enumerate(images):
-            asset = save_image_asset(image)
+            asset = save_image_asset(image, private=not public)
             saved_assets.append(asset)
             image_url = asset['url']
             alt_text = alt_text_values[index] if index < len(alt_text_values) else ""
@@ -238,7 +258,7 @@ async def upload_card_images(
                 "altText": alt_text
             })
 
-        sync_gallery_thumbnail(cardID)
+        sync_gallery_thumbnail(cardID, cursor=cur)
         conn.commit()
 
         return {
@@ -261,38 +281,19 @@ async def upload_card_images(
 
 
 @images_router.delete("/deleteCardImage/{imageID}")
-async def delete_card_image(imageID: int):
-    """
-    Delete an image by ID
-    
-    Args:
-        imageID: Image ID to delete
-    
-    Returns:
-        Success confirmation
-    """
+async def delete_card_image(imageID: int, token=Depends(bearer_token), database=Depends(_image_store)):
+    conn, cur = database
+    account = require_write_account(cur, token)
     try:
-        # Get image details
         cur.execute("SELECT ImageURL, CardID, OriginalURL FROM CardImages WHERE ImageID = %s", (imageID,))
         result = cur.fetchone()
-        
         if not result:
-            raise HTTPException(status_code=404, detail="Image not found")
-        
-        image_url, card_id = result[:2]
-        original_url = result[2] if len(result) > 2 else None
-        # Delete from database
-        cur.execute("DELETE FROM CardImages WHERE ImageID = %s", (imageID,))
-        
-        # Delete the backing file from Azure Blob Storage (non-fatal on failure)
-        try:
-            # Default covers are shared assets; deleting their record is enough.
-            if image_url not in {'/CEREO-logo.png', 'CEREO-logo.png'} and not image_url.endswith('/thumbnails/default_cereo_thumbnail.png'):
-                azure_storage.delete_from_url(image_url)
-            if original_url and original_url != image_url:
-                azure_storage.delete_from_url(original_url)
-        except Exception as az_err:
-            print(f"[images] Azure delete failed (non-fatal): {az_err}")
+            raise HTTPException(404, "Image not found.")
+        image_url, card_id, original_url = result
+        require_project_editor(cur, card_id, account)
+        cur.execute("DELETE FROM CardImages WHERE ImageID = %s AND CardID = %s", (imageID, card_id))
+        if not cur.rowcount:
+            raise HTTPException(404, "Image not found.")
 
         # Reorder remaining images
         cur.execute("""
@@ -307,10 +308,16 @@ async def delete_card_image(imageID: int):
                 (idx, img_id)
             )
 
-        sync_gallery_thumbnail(card_id)
+        sync_gallery_thumbnail(card_id, cursor=cur)
         
         conn.commit()
-        
+        for url in {image_url, original_url}:
+            if not url or url in {'/CEREO-logo.png', 'CEREO-logo.png'} or url.endswith('/thumbnails/default_cereo_thumbnail.png'):
+                continue
+            try:
+                azure_storage.delete_from_url(url)
+            except Exception:
+                logging.getLogger(__name__).warning("Could not remove detached image.")
         return {
             "success": True,
             "deleteImageID": imageID,
@@ -321,10 +328,11 @@ async def delete_card_image(imageID: int):
         raise
     except Exception as e:
         conn.rollback()
-        raise HTTPException(status_code=500, detail=f"Delete failed: {str(e)}")
+        raise HTTPException(status_code=500, detail="Could not complete the image request.")
 
 @images_router.put("/reorderCardImages")
-async def reorder_card_images(cardID: int, imageOrder: list = Body(...)):
+async def reorder_card_images(cardID: int, imageOrder: list[int] = Body(...),
+                              token=Depends(bearer_token), database=Depends(_image_store)):
     """
     Reorder images for a card
     
@@ -335,6 +343,10 @@ async def reorder_card_images(cardID: int, imageOrder: list = Body(...)):
     Returns:
         Updated order confirmation
     """
+    conn, cur = database
+    require_project_editor(cur, cardID, require_write_account(cur, token))
+    if not imageOrder or len(imageOrder) > MAX_CARD_IMAGES or len(set(imageOrder)) != len(imageOrder):
+        raise HTTPException(400, "Invalid image order.")
     try:
         # Verify all images belong to this card
         placeholders = ','.join(['%s'] * len(imageOrder))
@@ -353,7 +365,7 @@ async def reorder_card_images(cardID: int, imageOrder: list = Body(...)):
                 (display_idx, image_id)
             )
         
-        sync_gallery_thumbnail(cardID)
+        sync_gallery_thumbnail(cardID, cursor=cur)
         conn.commit()
         
         return {
@@ -366,10 +378,10 @@ async def reorder_card_images(cardID: int, imageOrder: list = Body(...)):
         raise
     except Exception as e:
         conn.rollback()
-        raise HTTPException(status_code=500, detail=f"Reorder failed: {str(e)}")
+        raise HTTPException(status_code=500, detail="Could not complete the image request.")
 
 @images_router.get("/cardImages/{cardID}")
-async def get_card_images(cardID: int):
+async def get_card_images(cardID: int, token=Depends(optional_bearer_token), database=Depends(_image_store)):
     """
     Get all images for a card
     
@@ -379,8 +391,13 @@ async def get_card_images(cardID: int):
     Returns:
         List of images sorted by DisplayOrder
     """
+    _, cur = database
+    viewer = viewer_user_id(cur, token)
     try:
-        cur.execute("SELECT COALESCE(GalleryLayout, 'featured'), GalleryImageIDs FROM Cards WHERE CardID = %s", (cardID,))
+        cur.execute("""
+            SELECT COALESCE(GalleryLayout, 'featured'), GalleryImageIDs FROM Cards
+            WHERE CardID = %s AND (COALESCE(is_public, TRUE) OR UserID = %s) FOR SHARE
+        """, (cardID, viewer))
         card = cur.fetchone()
         if not card:
             raise HTTPException(status_code=404, detail="Card not found")
@@ -418,7 +435,7 @@ async def get_card_images(cardID: int):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Query failed: {str(e)}")
+        raise HTTPException(status_code=500, detail="Could not complete the image request.")
 
 
 _MIME_MAP = {
@@ -427,43 +444,70 @@ _MIME_MAP = {
 }
 
 
+def _image_response(url):
+    """Only serve an image resolved from an authorized record in Atlas storage."""
+    parsed = urlparse(url or '')
+    ext = parsed.path.rsplit('.', 1)[-1].lower()
+    if ext not in _MIME_MAP:
+        raise HTTPException(404, "Image not found.")
+    headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    if not parsed.netloc and not parsed.scheme and parsed.path.startswith('/uploads/'):
+        root = Path(__file__).resolve().parents[1] / 'uploads'
+        file = (root / unquote(parsed.path[len('/uploads/'):])).resolve()
+        if file.is_relative_to(root.resolve()) and file.is_file():
+            return FileResponse(file, media_type=_MIME_MAP[ext], headers=headers)
+    if parsed.scheme == 'https' and parsed.netloc == f'{azure_storage.get_account_name()}.blob.core.windows.net':
+        container, _, blob = unquote(parsed.path.lstrip('/')).partition('/')
+        if container in azure_storage.project_containers() and blob.startswith(('card_images/', 'thumbnails/')):
+            if os.getenv('LOCAL_TEST_MODE') == '1':
+                raise HTTPException(404, "Image unavailable in local storage.")
+            try:
+                stream = azure_storage._container_client(container).get_blob_client(blob).download_blob()
+                return StreamingResponse(stream.chunks(), media_type=_MIME_MAP[ext], headers=headers)
+            except Exception:
+                raise HTTPException(502, "Image storage unavailable.") from None
+    raise HTTPException(404, "Image not found.")
+
+
 @images_router.get("/cardImageProxy/{image_id}")
-async def proxy_card_image(image_id: int):
-    """Fetch a card image by ID and return its bytes, bypassing client CORS restrictions."""
-    cur.execute("SELECT ImageURL FROM CardImages WHERE ImageID = %s", (image_id,))
-    row = cur.fetchone()
+def proxy_card_image(image_id: int, token=Depends(optional_bearer_token), database=Depends(_image_store)):
+    _, cursor = database
+    viewer = viewer_user_id(cursor, token)
+    cursor.execute("""
+        SELECT i.ImageURL FROM CardImages i JOIN Cards c ON c.CardID = i.CardID
+        WHERE i.ImageID = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %s)
+    """, (image_id, viewer))
+    row = cursor.fetchone()
     if not row:
-        raise HTTPException(status_code=404, detail="Image not found")
+        raise HTTPException(404, "Image not found.")
+    return _image_response(row[0])
 
-    image_url = row[0]
 
-    if image_url.startswith("http://") or image_url.startswith("https://"):
-        try:
-            resp = _requests.get(image_url, timeout=15)
-            resp.raise_for_status()
-            content_type = resp.headers.get("content-type", "image/jpeg").split(";")[0]
-            return Response(content=resp.content, media_type=content_type)
-        except Exception as e:
-            raise HTTPException(status_code=502, detail=f"Failed to fetch image: {e}")
-    else:
-        filepath = image_url.lstrip("/")
-        if not os.path.exists(filepath):
-            raise HTTPException(status_code=404, detail="Image file not found")
-        ext = filepath.rsplit(".", 1)[-1].lower()
-        content_type = _MIME_MAP.get(ext, "image/jpeg")
-        with open(filepath, "rb") as f:
-            return Response(content=f.read(), media_type=content_type)
+def _authorized_image(url, token, database):
+    _, cursor = database
+    viewer = viewer_user_id(cursor, token)
+    cursor.execute("""
+        SELECT 1 FROM Cards c
+        WHERE c.Thumbnail_Link = %(url)s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer)s)
+        UNION ALL
+        SELECT 1 FROM CardImages i JOIN Cards c ON c.CardID = i.CardID
+        WHERE (i.ImageURL = %(url)s OR i.OriginalURL = %(url)s)
+          AND (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer)s)
+        UNION ALL
+        SELECT 1 FROM Users WHERE profile_image = %(url)s
+        LIMIT 1
+    """, {"url": url, "viewer": viewer})
+    if not cursor.fetchone():
+        raise HTTPException(404, "Image not found.")
+    return _image_response(url)
 
 
 @images_router.get("/imageUrlProxy")
-async def proxy_image_by_url(url: str):
-    """Fetch an image from an arbitrary URL and return its bytes, bypassing client CORS restrictions."""
-    if not url or not (url.startswith("http://") or url.startswith("https://")):
-        raise HTTPException(status_code=400, detail="Invalid or missing url parameter")
-    try:
-        resp = _requests.get(url, timeout=15)
-        resp.raise_for_status()
-        content_type = resp.headers.get("content-type", "image/jpeg").split(";")[0]
-        return Response(content=resp.content, media_type=content_type)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Failed to fetch image: {e}")
+def proxy_image_by_url(url: str, token=Depends(optional_bearer_token), database=Depends(_image_store)):
+    return _authorized_image(url, token, database)
+
+
+@images_router.get("/uploads/{path:path}")
+def uploaded_image(path: str, token=Depends(optional_bearer_token), database=Depends(_image_store)):
+    # Attachments are served only by /downloadFile. Never mount uploads as static.
+    return _authorized_image('/uploads/' + quote(path, safe='/'), token, database)

@@ -146,9 +146,31 @@ export const guiReleases = [
         date: '12/16/2026',
         groups: [
             {
+                title: 'Private Projects',
+                items: [
+                    'Only the creator can see a private project in search, on the map or through a direct link. This includes its photos, files, comments and linked layers.',
+                    'Check Visibility at the top of the form or beside Submit. Public projects share their locations, contact email, attachments and linked layers with everyone.',
+                ],
+            },
+            {
+                title: 'Project Drafts',
+                items: [
+                    'New projects autosave as drafts in this tab. Choose Save draft to leave, then Add Project and Resume draft to continue. Signing out or closing the tab clears the draft.',
+                    'Select files and images again when you resume. If a required field needs attention, Submit takes you to it.',
+                ],
+            },
+            {
+                title: 'Project Search and Previews',
+                items: [
+                    'Combine a title search with filters and see the result count. In View narrows the list to the current map area. List filters leave map markers unchanged.',
+                    'When no projects are in view, choose Search everywhere to keep your filters. If loading fails, choose Try again.',
+                    'Projects without photos show a sketch of the study area or sampling sites. Project details skip empty fields and galleries.',
+                ],
+            },
+            {
                 title: 'Project Comments',
                 items: [
-                    'Open Comments in the project toolbar to read the discussion. Sign in to post. Project owners and administrators can delete comments.',
+                    'Open Comments in a public project’s toolbar to read the discussion. Sign in to post. The project owner and administrators can delete comments.',
                 ],
             },
             {

@@ -19,7 +19,11 @@ test('dialog and history display the same categorized release with earlier histo
     expect(onlineStatusDates).toEqual(['11/21/2026']);
     const december16 = releaseSection('12/16/2026');
     expect(december16.open).toBe(true);
-    for (const name of ['Project Comments', 'Account Suspension', 'Profile and Favorites Privacy', 'Project Form and Tags']) {
+    const currentGroups = [
+        'Private Projects', 'Project Drafts', 'Project Search and Previews',
+        'Project Comments', 'Account Suspension', 'Profile and Favorites Privacy', 'Project Form and Tags',
+    ];
+    for (const name of currentGroups) {
         expect(within(december16).getByRole('heading', { name })).toBeInTheDocument();
     }
     const november21 = releaseSection('11/21/2026');
@@ -44,6 +48,9 @@ test('dialog and history display the same categorized release with earlier histo
     appRoot.remove();
     render(<ChangelogHistory />);
     const historyHeadings = screen.getAllByRole('heading');
+    for (const name of currentGroups) {
+        expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    }
     for (const title of ['Email Two-Factor Authentication', 'User Management Online Status', 'Project Deletion', 'AI Description Drafts']) {
         const heading = screen.getByRole('heading', { name: title, exact: true });
         const releaseHeading = historyHeadings.slice(0, historyHeadings.indexOf(heading))

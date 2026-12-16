@@ -16,6 +16,18 @@ const ONBOARDING_STEPS = [
         placement: 'left',
     },
     {
+        selector: '#project-visibility',
+        title: 'Who can see this project?',
+        description: 'Public shares the location, contact email, photos, files and linked layers with everyone. Choose Private to keep the project visible only to you. Check your choice beside Submit.',
+        placement: 'left',
+    },
+    {
+        selector: '.project-draft-notice',
+        title: 'Save a draft',
+        description: 'Changes autosave in this tab until you sign out or close it. Choose Save draft to leave, then Add Project and Resume draft to return. Select files and images again.',
+        placement: 'left',
+    },
+    {
         selector: '[data-onboarding-target="create-card-location-tabs"]',
         title: 'Location Type Tabs',
         description: 'Choose between Single Point, Polygon Area, and Image Overlay to define project location behavior.',
@@ -42,7 +54,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="create-card-submit-actions"]',
         title: 'Submit and Cancel',
-        description: 'Submit creates the project, then uploads gallery images one at a time with progress. If an image fails, Retry remaining images keeps the created project and completed uploads. Review the error before retrying.',
+        description: 'Submit takes you to the first field that needs attention. After creation, images upload one at a time. If an upload fails, choose Retry remaining images.',
         placement: 'left',
     },
 ];

@@ -44,7 +44,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Uploaded images appear at the top of each project tile. Projects without an uploaded image show a neutral \"No image\" placeholder."
+          "text": "A project without a cover image shows a sketch of the study area or sampling sites. A single site shows rounded coordinates. Open the project and check Map location for details."
         }
       ]
     },
@@ -231,7 +231,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The text below the title shows the project's tags, separated by commas. An ellipsis appears when the list is too long. Projects without tags show \"No tags\". Add tags when creating a project or edit them in Learn More."
+          "text": "The line below the title lists the project’s tags. If the list is long, open the project to see every tag. For a project without tags, the tile shows the first available detail from its organization, category, author or creator."
         }
       ]
     },

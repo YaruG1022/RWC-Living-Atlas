@@ -52,6 +52,7 @@ import { faHeart as regularHeart, faFolder, faComments, faCircleCheck, faImages 
 import LearnMoreGallery from './LearnMoreGallery';
 import ManualGalleryDemo from './manual/ManualGalleryDemo';
 import RepresentationPreview from './RepresentationPreview';
+import ProjectLocationCover from './ProjectLocationCover';
 import './Card.css';
 import './Content2.css';
 import './SortDropdown.css';
@@ -420,7 +421,10 @@ function UserManual() {
           <div className="um-feature-row">
             <div className="um-feature-demo" data-manual-example="card-container-example-02">
               <div className="card-thumbnail-container um-thumb-demo">
-                <div className="card-thumbnail card-thumbnail--empty">No image</div>
+                <ProjectLocationCover project={{
+                  location_type: 'multipoint',
+                  polygon_vertices: [{ lat: 47.1, lng: -117.4 }, { lat: 47.3, lng: -117.2 }, { lat: 47.2, lng: -117.1 }],
+                }} />
               </div>
             </div>
             <div className="um-feature-info">
@@ -686,8 +690,10 @@ function UserManual() {
         <div className="um-toolbar-demo-wrapper" data-manual-example="toolbar-example-01">
           <div className="card-panel-top" style={{ borderRadius: '8px', border: '1px solid #d8e1ea' }}>
             <div className="card-panel-titlebar">
-              <span className="card-panel-title">Projects</span>
-              <span className="card-panel-subtitle">24 all projects</span>
+              <div className="card-panel-titlebar-text-group">
+                <span className="card-panel-titlebar-text">Projects</span>
+                <span className="card-panel-titlebar-subtitle">24 total</span>
+              </div>
             </div>
             <div className="card-panel-toolbar">
               <button type="button" className="card-toolbar-button" title="Add Project">
@@ -716,7 +722,7 @@ function UserManual() {
               </button>
             </div>
             <div className="card-panel-searchbar">
-              <input type="text" placeholder="Search projects..." readOnly />
+              <input type="text" placeholder="Search project titles…" readOnly />
               <button type="button" className="card-panel-searchbar-btn search" title="Search">
                 <FontAwesomeIcon icon={faSearch} />
               </button>
@@ -874,9 +880,9 @@ function UserManual() {
           <div className="um-feature-row">
             <div className="um-feature-demo" data-manual-example="toolbar-example-10">
               <div className="um-isolated-demo">
-                <div className="card-panel-info-bar">
-                  <span className="card-panel-title">Projects</span>
-                  <span className="card-panel-subtitle">12 in view</span>
+                <div className="card-panel-titlebar-text-group">
+                  <span className="card-panel-titlebar-text">Projects</span>
+                  <span className="card-panel-titlebar-subtitle">12 in view</span>
                 </div>
               </div>
             </div>
@@ -902,6 +908,15 @@ function UserManual() {
               <h2 style={{ margin: 0 }}>Create Project</h2>
               <button className="close-modal-button" style={{ position: 'static', fontSize: '20px', pointerEvents: 'none' }}>&times;</button>
             </div>
+            <div className="project-draft-notice">
+              <div><strong>Draft saved in this tab.</strong> Signing out or closing the tab clears the draft.</div>
+              <button type="button" className="cancel_button" disabled>Save draft</button>
+            </div>
+            <label htmlFor="manual-visibility">Visibility:</label>
+            <select id="manual-visibility" disabled className="um-form-input-mock">
+              <option>Public (visible to everyone)</option>
+              <option>Private (only visible to me)</option>
+            </select>
             <label>Author Name (required):</label>
             <input type="text" readOnly placeholder="Jane Doe" className="um-form-input-mock" />
             <label>Contact Email (required):</label>
@@ -926,9 +941,10 @@ function UserManual() {
               <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faDrawPolygon} />Polygon Area</button>
               <button type="button" className="form-modal-location-tab"><FontAwesomeIcon icon={faImage} />Image Overlay</button>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px' }}>
-              <button type="button" style={{ background: '#2c5069', color: '#fff', border: 'none', borderRadius: '6px', padding: '8px 18px', fontWeight: 600, fontSize: '13px', cursor: 'default' }}>Submit</button>
+            <div className="project-form-actions">
+              <button type="button" className="project-visibility-summary" disabled>Visible to everyone</button>
               <button type="button" className="cancel_button" style={{ pointerEvents: 'none', fontSize: '13px' }}>Cancel</button>
+              <button type="button" style={{ background: '#2c5069', color: '#fff', border: 'none', borderRadius: '6px', padding: '8px 18px', fontWeight: 600, fontSize: '13px', cursor: 'default' }}>Submit</button>
             </div>
           </div>
         </div>
@@ -948,6 +964,20 @@ function UserManual() {
             <div className="um-feature-info">
               <p className="um-feature-title"><ManualText sectionId="add-card" blockId="add-card-003" onNavigate={navTo} /></p>
               <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-004" onNavigate={navTo} /></p>
+            </div>
+          </div>
+
+          <div className="um-feature-row">
+            <div className="um-feature-info">
+              <p className="um-feature-title"><ManualText sectionId="add-card" blockId="add-card-visibility-title" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-visibility" onNavigate={navTo} /></p>
+            </div>
+          </div>
+          <div className="um-feature-row">
+            <div className="um-feature-info">
+              <p className="um-feature-title"><ManualText sectionId="add-card" blockId="add-card-draft-title" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-draft" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-draft-files" onNavigate={navTo} /></p>
             </div>
           </div>
 

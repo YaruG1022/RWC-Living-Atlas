@@ -59,7 +59,7 @@
         },
         {
           "type": "text",
-          "text": " is a geographically located resource with metadata, links, images, and files; it can appear as points, a polygon, or an image overlay. You can browse the map, projects, and ArcGIS layers without an account. Log in to create projects, favorite or pin them, and use Custom Layers. Project owners can edit or delete their own projects; administrators can manage any project and user accounts."
+          "text": " is a research entry with a map location, description, links, images and files. Anyone can browse public projects and ArcGIS layers. Sign in to create projects, save favorites, pin projects and use Custom Layers. Only the creator can see a private project. Administrators can manage public projects and user accounts."
         }
       ]
     }

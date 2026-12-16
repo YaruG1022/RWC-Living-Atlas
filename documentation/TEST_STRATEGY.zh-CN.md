@@ -85,6 +85,7 @@ flowchart TD
 | 私有项目 | 搜索、地图、标签（tags）、个人页、图片、文件、留言和关联图层（layers）统一按创建者身份授权，改回私有后访客访问失效 | [四种身份与文件验证](reviews/project-privacy-phase-one/README.md) |
 | 草稿与发布 | 刷新后可恢复本标签页（tab）的新建草稿，切换账户及退出登录会清除草稿，文件需重新选择 | [创建表单测试（form tests）](../LivingAtlas1-main/client/src/FormModal.drafts.test.js) |
 | 项目查找与预览 | 显示筛选后的数量，区分范围外、零匹配与请求失败。无图卡片使用研究区示意图 | [结果测试（results tests）](../LivingAtlas1-main/client/src/Content2.results.test.js) · [浏览器验证（browser verification）](reviews/project-privacy-phase-one/README.md) |
+| 手册与更新记录 | 手册示例在 390、730 和 1440 像素宽度可见，12/12 弹窗和历史页的分组与正文一致 | [合并前验证](reviews/project-privacy-phase-one/README.md) · [两处更新记录测试](../LivingAtlas1-main/client/src/Changelog.test.js) |
 
 ## 5. 下一阶段测试矩阵
 

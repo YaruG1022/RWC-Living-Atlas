@@ -43,3 +43,9 @@ python -B -m pytest -q -p no:cacheprovider tests/test_card_description.py tests/
 1. Azure 文件容器（storage container）必须禁止匿名访问。可用 `AZURE_PRIVATE_CONTAINER` 指定，未指定时检查 `AZURE_CONTAINER`。无法验证或允许匿名读取时，私有文件上传会返回 `503`。本轮只模拟了云端检查。
 2. 审核现存的缩略图、原图、展示图和附件存放位置。已发布的旧直链不会随应用更新自行失效。转私有前，需经授权迁移已有文件并更新引用，核对旧地址已不能匿名读取。发现未迁移引用时拒绝转私有。单独关联到其他公开项目的同一图层仍可经该公开项目查看。
 3. 本次未改表结构、未迁移线上文件、未部署。需要回退时保持文件私有并限制旧服务访问，避免旧版读取规则重新暴露项目。前后端应配套验证，保留现有线上服务地址及数据库配置优先级。
+
+## 合并前复核（2026-12-16）
+
+- 以 `98f502d` 为首轮送审版本。按要求将更新弹窗（changelog modal）和更新历史（update history）归到 `12/12/2026`。手册、来源、助手和更新记录共 5 套 15 项测试通过，手册导出和本轮涉及的 JavaScript 静态检查（static analysis）通过。
+- 首次持续集成（continuous integration）在邮箱双因素认证（email two-factor authentication）用例中失败。通用响应处理改写了原本精确返回的 `Cache-Control: no-store`。保留已有值后，原断言无需修改。本地执行 `python -B -m scripts.check_email_two_factor` 和 `python -B -m scripts.check_card_contact_email` 均通过，邮件发送使用替身。重启本地后端后，`pvt1216_6896af4c` 的 122 次权限检查通过，十类临时记录及三个文件均清零。
+- 首次浏览器（browser）核对更新弹窗时，新用户引导遮住了入口。第二次使用已看过引导的独立访客环境，核对两处 8 个分组、13 条内容完全一致。检查截图时发现 730 像素宽的手册侧栏覆盖示例，调整正文起点、窄屏排列及底部目录高度后，复核 390、730 和 1440 像素三种宽度的描述、图片定位和图层示例。另核对了项目详情、账户管理和收藏说明。本地截图位于 `.local-postgres/output/playwright/dec12-*.png`。

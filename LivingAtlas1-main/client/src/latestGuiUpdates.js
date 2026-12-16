@@ -143,53 +143,59 @@ const novemberGuiUpdates = [
 // Newest first. Earlier September releases remain in their existing sections.
 export const guiReleases = [
     {
-        date: '12/16/2026',
+        date: '12/12/2026',
         groups: [
             {
                 title: 'Private Projects',
                 items: [
-                    'Only the creator can see a private project in search, on the map or through a direct link. This includes its photos, files, comments and linked layers.',
-                    'Check Visibility at the top of the form or beside Submit. Public projects share their locations, contact email, attachments and linked layers with everyone.',
+                    'Only the creator can open a private project, even through a direct link. Search, profiles, the map, tags, photos, files, comments and linked layers all follow this rule.',
+                    'New projects start as Public. Check Visibility at the top of the form or beside Submit before sharing locations, contact details or files.',
                 ],
             },
             {
                 title: 'Project Drafts',
                 items: [
-                    'New projects autosave as drafts in this tab. Choose Save draft to leave, then Add Project and Resume draft to continue. Signing out or closing the tab clears the draft.',
-                    'Select files and images again when you resume. If a required field needs attention, Submit takes you to it.',
+                    'The form saves a draft in this tab as you work. Choose Save draft to leave, then Add Project and Resume draft to continue. Signing out, switching accounts or closing the tab clears the draft.',
+                    'Reselect files and images when you resume. Submit takes you to the first field that needs attention. If photos fail after creation, choose Retry remaining images.',
                 ],
             },
             {
                 title: 'Project Search and Previews',
                 items: [
                     'Combine a title search with filters and see the result count. In View narrows the list to the current map area. List filters leave map markers unchanged.',
-                    'When no projects are in view, choose Search everywhere to keep your filters. If loading fails, choose Try again.',
+                    'Separate messages explain an empty favorites list, no matches and projects outside the map area. Choose Search everywhere to keep your filters or Try again if loading fails.',
                     'Projects without photos show a sketch of the study area or sampling sites. Project details skip empty fields and galleries.',
                 ],
             },
             {
                 title: 'Project Comments',
                 items: [
-                    'Open Comments in a public project’s toolbar to read the discussion. Sign in to post. The project owner and administrators can delete comments.',
+                    'Open Comments in the project toolbar to read the discussion. Sign in to post. On public projects, the creator and administrators can delete comments.',
                 ],
             },
             {
                 title: 'Account Suspension',
                 items: [
-                    'Administrators can suspend and resume accounts in Manage Users. Suspension ends active sessions and keeps projects and comments intact.',
+                    'Administrators can suspend or resume accounts in Manage Users. Suspension ends active sessions and preserves projects and comments. Users sign in again after access is restored.',
                 ],
             },
             {
                 title: 'Profile and Favorites Privacy',
                 items: [
-                    'Only you can update your profile, manage your favorites and access your saved preferences when signed in. Your favorites stay with your account if you change your username.',
+                    'Profile changes, favorites and saved preferences now require the correct signed-in account, including requests from older versions of the app. Favorites stay with you when you change your username.',
                 ],
             },
             {
                 title: 'Project Form and Tags',
                 items: [
                     'Press Enter or a comma to add a tag. Tags appear below the field and use the same style in project details.',
-                    'Updated the description, map and upload buttons, along with location icons and confirmation messages.',
+                    'Updated Generate with AI, map and upload buttons, location icons and confirmation messages.',
+                ],
+            },
+            {
+                title: 'Azure Resource Management',
+                items: [
+                    'The university account now has verified Owner access to all nine Living Atlas resources in Azure. The resources stayed in place and billing did not change.',
                 ],
             },
         ],

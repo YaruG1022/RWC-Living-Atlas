@@ -89,25 +89,47 @@ async def main():
             with connection, connection.cursor() as cursor:
                 cursor.execute('SELECT UserID, ContactEmail, is_public FROM Cards WHERE CardID=%s', (card_id,))
                 assert cursor.fetchone() == (user_id, external_email, False)
-            for viewer_email, visible in ((owner_email, True), (colleague_email, False), (external_email, False)):
-                response = await client.get('/allCards', params={'viewer_email': viewer_email})
-                assert response.status_code == 200, response.text
-                assert any(card['cardID'] == card_id for card in response.json()['data']) == visible
-            await post({**update, 'contact_email': colleague_email}, 403, headers=colleague_auth)
-            rejected = await client.delete('/deleteCard', params={'username': owner, 'title': prefix},
-                                           headers=colleague_auth)
-            assert rejected.status_code == 403, rejected.text
+            # Privacy follows the session even when a different viewer_email is supplied.
+            for auth, visible in ((None, False), (owner_auth, True), (colleague_auth, False), (admin_auth, False)):
+                viewer = external_email if visible else owner_email
+                for method, path, options in (
+                    ('GET', '/allCards', {'params': {'viewer_email': viewer}}),
+                    ('GET', '/allCardsByTag', {'params': {'viewer_email': viewer, 'categoryString': 'None'}}),
+                    ('GET', '/searchBar', {'params': {'titleSearch': prefix}}),
+                    ('GET', '/profileCards', {'params': {'username': owner}}),
+                    ('GET', '/getMarkers', {}),
+                    ('POST', '/updateBoundry', {'json': {'SWpoint': {'lat': 45, 'long': -118},
+                                                          'NEpoint': {'lat': 47, 'long': -116}}}),
+                ):
+                    response = await client.request(method, path, headers=auth, **options)
+                    assert response.status_code == 200, (path, response.status_code)
+                    assert 'no-store' in response.headers.get('cache-control', ''), path
+                    matched = [card for card in response.json()['data'] if card['cardID'] == card_id]
+                    assert len(matched) == int(visible), path
+                    if visible:
+                        assert matched[0]['is_public'] is False, path
+                thumbnail = await client.get(f'/card/{card_id}', headers=auth)
+                assert thumbnail.status_code == (200 if visible else 404), thumbnail.status_code
+            for auth in (colleague_auth, admin_auth):
+                await post({**update, 'contact_email': colleague_email}, 404, headers=auth)
+                rejected = await client.delete('/deleteCard', params={'username': owner, 'title': prefix},
+                                               headers=auth)
+                assert rejected.status_code == 404, rejected.status_code
             await post({**fields, 'email': colleague_email}, 404, headers=owner_auth)
             await post({**fields, 'contact_email': 'invalid'}, 422, headers=owner_auth)
             print('PASS: contact edits persist; legacy updates preserve contact; contact grants no private visibility/edit/delete rights')
 
             transfer = {**update, 'cardID': str(card_id), 'username': colleague, 'email': colleague_email}
             await post(transfer, 401)
-            await post(transfer, 403, headers=colleague_auth)
+            await post(transfer, 404, headers=colleague_auth)
+            await post(transfer, 404, headers=admin_auth)
             await post(transfer, 403, headers=owner_auth)
             with connection, connection.cursor() as cursor:
                 cursor.execute('SELECT UserID FROM Cards WHERE CardID=%s', (card_id,))
                 assert cursor.fetchone() == (user_id,)
+            # Administrative transfer is available only after the owner republishes.
+            await post(update, headers=owner_auth)
+            await post(transfer, 403, headers=colleague_auth)
             await post(transfer, headers=admin_auth)
             with connection, connection.cursor() as cursor:
                 cursor.execute('SELECT UserID FROM Cards WHERE CardID=%s', (card_id,))

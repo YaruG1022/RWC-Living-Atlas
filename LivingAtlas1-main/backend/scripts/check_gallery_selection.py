@@ -44,7 +44,7 @@ def main():
         assert created.status_code == 200, f'Create HTTP {created.status_code}'
         card_id = created.json()['card_id']
         png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=')
-        upload = requests.post(base + '/uploadCardImages', data={'cardID': card_id}, files=[('images', (f'fixture-{i}.png', png, 'image/png')) for i in range(7)], timeout=30)
+        upload = requests.post(base + '/uploadCardImages', data={'cardID': card_id}, files=[('images', (f'fixture-{i}.png', png, 'image/png')) for i in range(7)], headers=auth, timeout=30)
         assert upload.status_code == 200, f'Upload HTTP {upload.status_code}'
         gallery = requests.get(f'{base}/cardImages/{card_id}', timeout=15).json()
         files = [image['url'] for image in gallery['images']]
@@ -52,14 +52,14 @@ def main():
         assert len(ids) == 8 and gallery['galleryImageIDs'] is None
         for endpoint, count in (('/uploadCardImage', 1), ('/uploadCardImages', 21)):
             field = 'image' if count == 1 else 'images'
-            added = requests.post(base + endpoint, data={'cardID': card_id}, files=[(field, (f'extra-{i}.png', png, 'image/png')) for i in range(count)], timeout=30)
+            added = requests.post(base + endpoint, data={'cardID': card_id}, files=[(field, (f'extra-{i}.png', png, 'image/png')) for i in range(count)], headers=auth, timeout=30)
             assert added.status_code == 200, f'{endpoint} HTTP {added.status_code}'
         gallery = requests.get(f'{base}/cardImages/{card_id}', timeout=15).json()
         files = [image['url'] for image in gallery['images']]
         ids = [image['imageID'] for image in gallery['images']]
         assert len(ids) == 30
         for endpoint, field in (('/uploadCardImage', 'image'), ('/uploadCardImages', 'images')):
-            rejected = requests.post(base + endpoint, data={'cardID': card_id}, files=[(field, ('overflow.png', png, 'image/png'))], timeout=15)
+            rejected = requests.post(base + endpoint, data={'cardID': card_id}, files=[(field, ('overflow.png', png, 'image/png'))], headers=auth, timeout=15)
             assert rejected.status_code == 422 and 'at most 30 images' in rejected.json()['detail']
         print('PASS: uploads beyond eight reach 30; single and batch uploads reject image 31')
         chosen = [ids[7], ids[2], ids[6], ids[3], ids[5], ids[4]]
@@ -74,7 +74,7 @@ def main():
             with conn, conn.cursor() as cur:
                 cur.execute('SELECT GalleryImageIDs, Thumbnail_Link FROM Cards WHERE CardID=%s', (card_id,))
                 assert cur.fetchone() == (chosen, cover_url)
-        reordered = requests.put(f'{base}/reorderCardImages?cardID={card_id}', json=list(reversed(ids)), timeout=15)
+        reordered = requests.put(f'{base}/reorderCardImages?cardID={card_id}', json=list(reversed(ids)), headers=auth, timeout=15)
         assert reordered.status_code == 200
         with conn, conn.cursor() as cur:
             cur.execute('SELECT GalleryImageIDs, Thumbnail_Link FROM Cards WHERE CardID=%s', (card_id,))
@@ -103,7 +103,7 @@ def main():
             assert cur.fetchone()[0] == 0
         storage_root = (ROOT / 'uploads/local_test').resolve()
         for url in set(files):
-            if url.startswith('/uploads/local_test/'):
+            if url.startswith('/uploads/local_test/') and not url.endswith('/thumbnails/default_cereo_thumbnail.png'):
                 file = (ROOT / url.lstrip('/')).resolve()
                 assert file.is_relative_to(storage_root)
                 file.unlink(missing_ok=True)

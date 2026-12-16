@@ -49,8 +49,7 @@ beforeEach(() => {
 async function editCard(onCardDelete) {
     const { container } = render(<Card formData={savedCard} isLoggedIn onCardUpdate={() => {}} onCardDelete={onCardDelete} />);
     fireEvent.click(container.querySelector('.card'));
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Project image gallery' })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Edit/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Edit/i }));
     await waitFor(() => expect(screen.getByLabelText('Image layout').value).toBe('multi'));
     return screen.getByRole('region', { name: 'Project image gallery' });
 }
@@ -489,7 +488,8 @@ test('uploads hide the legacy cover, and Cancel removes only the new upload', as
     expect(within(gallery).getByRole('img').getAttribute('src')).toBe('/new.png');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByLabelText('Image layout')).toBeNull());
-    expect(within(gallery).queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Project image gallery' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Project image 1' })).toBeNull();
     expect(api.delete).toHaveBeenCalledWith('/deleteCardImage/62');
     expect(api.delete).not.toHaveBeenCalledWith('/deleteCardImage/61');
 });
@@ -498,10 +498,34 @@ test.each(['/CEREO-logo.png', 'https://example.invalid/images/thumbnails/default
     savedCard = { ...savedCard, images: [{imageID:61,url}], thumbnail_link:url };
     const gallery = await editCard();
     expect(within(gallery).queryByRole('img')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name:'See all 0 images' }));
+    fireEvent.click(screen.getByRole('button', { name:'Manage images' }));
     expect(document.querySelector('.learn-more-all-image')).toBeNull();
     expect(screen.getByText('Showing 0 images')).toBeTruthy();
     expect(api.delete).not.toHaveBeenCalled();
+});
+
+test('an unillustrated project opens directly on its details and stays editable', async () => {
+    savedCard = { ...savedCard, images: [], category: 'None', description: '<p></p>', org: 'River Lab' };
+    render(<Card formData={savedCard} isLoggedIn />);
+    expect(screen.getByText('46.0°N · 117.0°W')).toBeInTheDocument();
+    expect(screen.getByText('River Lab')).toBeInTheDocument();
+    expect(screen.queryByText(/No image|No tags/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Gallery fixture/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('region', { name: 'Project image gallery' })).toBeNull();
+    expect(dialog).not.toHaveTextContent(/See all 0 images|N\/A|None|Description:|Tags:|Funding:|Links:/);
+    expect(dialog).toHaveTextContent('Organization: River Lab');
+    fireEvent.click(screen.getByRole('button', { name: /Edit/i }));
+    expect(await screen.findByRole('button', { name: 'Add image 1' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Manage images' })).toBeInTheDocument();
+});
+
+test('an unillustrated area project uses its actual polygon as the cover', () => {
+    savedCard = { ...savedCard, images: [], location_type: 'polygon',
+        polygon_vertices: [{ lat: 46, lng: -117 }, { lat: 47, lng: -116 }, { lat: 46, lng: -116 }] };
+    render(<Card formData={savedCard} />);
+    expect(screen.getByRole('img', { name: 'Polygon appearance preview' })).toBeInTheDocument();
+    expect(screen.getByText('Study area')).toBeInTheDocument();
 });
 
 test('See All uses an accessible Font Awesome pen button for framing', async () => {

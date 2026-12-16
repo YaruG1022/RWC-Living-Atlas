@@ -76,7 +76,21 @@ class PostgreSQLContracts(unittest.TestCase):
             cursor.execute("""
                 INSERT INTO Cards (CardID, UserID, Title, Latitude, Longitude, CategoryID, is_public)
                 VALUES (1, 1, 'Public CI fixture', 46, -117, 1, TRUE),
-                       (2, 1, 'Private CI fixture', 46, -117, 1, FALSE)
+                       (2, 1, 'Private CI fixture', 46, -117, 1, FALSE);
+                INSERT INTO Tags (TagID, TagLabel) VALUES (2, 'Private stream');
+                INSERT INTO CardTags (CardID, TagID) VALUES (2, 2);
+                INSERT INTO CardPolygonVertices (CardID, VertexOrder, Latitude, Longitude)
+                VALUES (2, 0, 46, -117);
+                INSERT INTO Files (FileID, CardID, FileName, FileExtension, file_link)
+                VALUES (2, 2, 'survey.csv', 'csv', 'local://private/survey.csv');
+                INSERT INTO CardImages (ImageID, CardID, ImageURL)
+                VALUES (2, 2, '/uploads/local_test/ci-private/card_images/survey.png');
+                INSERT INTO user_custom_layers (id, user_email, service_key, label, url, type, geojson)
+                VALUES (2, 'ci_owner@example.invalid', 'survey', 'Survey', 'local://survey', 'uploaded',
+                        '{"type":"FeatureCollection","features":[]}');
+                INSERT INTO CardArcGISLinks (id, card_id, service_key, display_name, item_type,
+                                            state_code, folder_name, custom_layer_id)
+                VALUES (2, 2, 'survey', 'Survey', 'uploaded_custom', 'WA', 'Root', 2)
             """)
 
     @classmethod
@@ -113,19 +127,21 @@ class PostgreSQLContracts(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         geojson = response.json()["layers"][0]["geojson"]
         self.assertTrue(-123 < geojson["features"][0]["geometry"]["coordinates"][0] < -122)
-        response = self.request("POST", "/arcgis/custom-layers/save", json={
+        owner = self.sign_in("ci_owner@example.invalid")
+        response = self.request("POST", "/arcgis/custom-layers/save", headers=owner, json={
             "user_email": "ci_owner@example.invalid", "service_key": "gis-roundtrip", "label": "GIS fixture", "url": "local://gis-roundtrip",
             "type": "uploaded", "geojson": json.dumps(geojson),
         })
         self.assertEqual(response.status_code, 200, response.text)
         try:
-            response = self.request("GET", "/arcgis/custom-layers/geojson", params={"user_email": "ci_owner@example.invalid", "service_key": "gis-roundtrip"})
+            params = {"user_email": "ci_owner@example.invalid", "service_key": "gis-roundtrip"}
+            response = self.request("GET", "/arcgis/custom-layers/geojson", headers=owner, params=params)
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json()["geojson"], geojson)
-            response = self.request("GET", "/arcgis/custom-layers", params={"user_email": "ci_owner@example.invalid"})
+            response = self.request("GET", "/arcgis/custom-layers", headers=owner, params={"user_email": "ci_owner@example.invalid"})
             self.assertTrue(any(row["key"] == "gis-roundtrip" and row["type"] == "uploaded" for row in response.json()))
         finally:
-            self.request("DELETE", "/arcgis/custom-layers", json={"user_email": "ci_owner@example.invalid", "service_key": "gis-roundtrip"})
+            self.request("DELETE", "/arcgis/custom-layers", headers=owner, json=params)
 
     @classmethod
     def seed_users(cls, users):
@@ -160,11 +176,9 @@ class PostgreSQLContracts(unittest.TestCase):
                 return response.json()
 
             self.assertEqual(self.request("POST", public, json={"body": "Guest"}).status_code, 401)
-            self.assertEqual(self.request("GET", private).status_code, 404)
-            self.assertEqual(self.request("GET", private, headers=member).status_code, 404)
-            self.assertEqual(self.request("POST", private, headers=member, json={"body": "Denied"}).status_code, 404)
-            for moderator in (owner, admin):
-                self.assertTrue(self.request("GET", private, headers=moderator).json()["can_delete"])
+            self.assertTrue(self.request("GET", private, headers=owner).json()["can_delete"])
+            for other in (member, admin):
+                self.assertEqual(self.request("POST", private, headers=other, json={"body": "Denied"}).status_code, 404)
 
             first = post(public, "Question about the river 🌊")
             second = post(public, "One more question")
@@ -447,9 +461,73 @@ class PostgreSQLContracts(unittest.TestCase):
         self.assertEqual(cards[0]["polygon_vertices"], [])
         self.assertEqual(cards[0]["images"], [])
 
-        response = self.request("GET", "/allCards", params={"viewer_email": "ci_owner@example.invalid"})
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(len(response.json()["data"]), 2)
+        for path in ("/cards/summary", "/atlas/summary/taxonomy", "/atlas/summary"):
+            response = self.request("GET", path, params={"q": "list projects", "force": True})
+            self.assertEqual(response.status_code, 200, path)
+            self.assertNotIn("Private", response.text)
+            if path == "/cards/summary":
+                self.assertIn("Total public cards: 1", response.json()["context"])
+
+    def test_private_project_access_follows_the_session_across_all_views(self):
+        owner_email = "ci_owner@example.invalid"
+        member_email, admin_email = "viewer@example.invalid", "project-admin@example.invalid"
+        self.seed_users([(801, "Viewer", member_email, False), (802, "ProjectAdmin", admin_email, True)])
+        try:
+            viewers = (
+                ("guest", {}), ("member", self.sign_in(member_email)),
+                ("admin", self.sign_in(admin_email)), ("owner", self.sign_in(owner_email)),
+            )
+            # Run the real authorization and database queries. Replace only the storage reads.
+            with patch("endpoint_files.attachment_download.attachment_response", return_value={}) as file_read, \
+                 patch("endpoint_files.images._image_response", return_value={}) as image_read:
+                for role, headers in viewers:
+                    with self.subTest(viewer=role):
+                        self.check_project_views(headers, role == "owner", owner_email)
+                        if role != "owner":
+                            file_read.assert_not_called()
+                            image_read.assert_not_called()
+                file_read.assert_called_once()
+                self.assertTrue(image_read.called)
+        finally:
+            with self.database.conn, self.database.conn.cursor() as cursor:
+                cursor.execute("DELETE FROM Users WHERE UserID IN (801, 802)")
+
+    def check_project_views(self, headers, is_owner, owner_email):
+        def get(path, expected=200, **params):
+            result = self.request("GET", path, headers=headers, params=params)
+            self.assertEqual(result.status_code, expected, path)
+            return result.json()
+
+        # Legacy identity hints must not select the viewer. Only the owner's
+        # session can see the private card, even with a different email hint.
+        hint = "viewer@example.invalid" if is_owner else owner_email
+        for path, params in (
+            ("/allCards", {"viewer_email": hint}),
+            ("/allCardsByTag", {"categoryString": "CI fixture", "viewer_email": hint}),
+            ("/searchBar", {"titleSearch": "CI fixture"}),
+            ("/profileCards", {"username": "ci_owner"}),
+            ("/getMarkers", {}),
+        ):
+            cards = get(path, **params)["data"]
+            self.assertEqual([card["cardID"] for card in cards], [2, 1] if is_owner else [1], path)
+            if is_owner:
+                project = cards[0]
+                self.assertFalse(project["is_public"], path)
+                self.assertEqual(project["polygon_vertices"][0]["lat"], 46)
+                self.assertEqual(project["files"][0]["filename"], "survey.csv")
+                self.assertNotIn("file_link", project["files"][0])
+
+        self.assertEqual(get("/tagList")["tagList"], [["Private stream"]] if is_owner else [])
+        filtered = get("/searchBar", titleSearch="fixture", tagString="Private stream", sortString="ClosestToPin,46,-117")
+        self.assertEqual([card["cardID"] for card in filtered["data"]], [2] if is_owner else [])
+        for path in ("/card/2", "/cardImages/2", "/cards/2/comments", "/cardArcGISLinks/public-custom-layer/2",
+                     "/cardImageProxy/2", "/uploads/local_test/ci-private/card_images/survey.png"):
+            get(path, 200 if is_owner else 404)
+        get("/downloadFile", 200 if is_owner else 404, fileID=2)
+        links = get("/cardArcGISLinks", card_id=2, user_email=hint)
+        self.assertEqual([row["id"] for row in links["data"]], [2] if is_owner else [])
+        get("/arcgis/custom-layers/geojson", 200 if is_owner else (403 if headers else 401),
+            user_email=owner_email, service_key="survey")
 
     def test_parallel_signups_allocate_unique_ids_and_reject_duplicate_email(self):
         emails = [f"signup-{index}@example.invalid" for index in range(8)]

@@ -40,7 +40,12 @@ class CustomLayerTests(unittest.IsolatedAsyncioTestCase):
         self.database.get_request_connection.return_value = self.connection
 
     async def asyncSetUp(self):
-        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
+        for function in ('require_account', 'require_write_account'):
+            session = patch('sessions.' + function, return_value=(1, 'probe@example.invalid', False))
+            session.start()
+            self.addCleanup(session.stop)
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test",
+                                        headers={'Authorization': 'Bearer ' + 'k' * 43})
 
     async def asyncTearDown(self):
         await self.client.aclose()
@@ -69,6 +74,15 @@ class CustomLayerTests(unittest.IsolatedAsyncioTestCase):
                 model = schema['components']['schemas'][body['$ref'].rsplit('/', 1)[-1]]
                 self.assertEqual(set(model['required']), required)
         self.database.get_request_connection.assert_not_called()
+
+    async def test_library_refuses_guest_or_another_account(self):
+        for email, expected in [('another@example.invalid', 403), ('probe@example.invalid', 401)]:
+            if expected == 401:
+                del self.client.headers['Authorization']
+            read = await self.client.get('/arcgis/custom-layers', params={'user_email': email})
+            write = await self.client.post('/arcgis/custom-layers/save', json={**self.payload(), 'user_email': email})
+            self.assertEqual([read.status_code, write.status_code], [expected, expected])
+        self.cursor.execute.assert_not_called()
 
     async def test_save_commits_and_releases_request_connection(self):
         response = await self.client.post('/arcgis/custom-layers/save', json=self.payload(folder='Water'))

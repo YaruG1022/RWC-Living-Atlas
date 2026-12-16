@@ -1,6 +1,6 @@
-import { showAppAlert } from './appDialogs';
+import { showAppAlert, showAppConfirm } from './appDialogs';
 import { appendDescriptionFileTokens } from './descriptionAttachments';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import Modal from 'react-modal';
 import './FormModal.css';
@@ -9,14 +9,15 @@ import ImageFramingModal from './ImageFramingModal';
 import { IMAGE_ACCEPT, defaultPresentation, galleryFrameAspect, framingStyle, imageUploadError, prepareImagePreview, uploadPercent, uploadToken, validateImage } from './imageUploads';
 import CardDescriptionEditor from './CardDescriptionEditor';
 import { appendTags, CardTagEditor } from './CardTags';
-import { htmlToPlainText } from './richTextUtils';
+import { htmlToPlainText, sanitizeHtml } from './richTextUtils';
+import { emptyProject, readProjectDraft, makeProjectDraft, saveProjectDraft, clearProjectDraft } from './projectDraft';
 import PolygonDrawingModal from './PolygonDrawingModal';
 import CoordinatesPanel from './CoordinatesPanel';
 import ArcGISPickerModal from './ArcGISPickerModal';
 import CustomLayerPickerModal from './CustomLayerPickerModal';
 import CreateCardModalOnboarding from './OnboardingCreateCardModal';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faQuestion, faPlay, faPen, faLocationDot, faDrawPolygon, faPaperclip, faLayerGroup, faLink } from '@fortawesome/free-solid-svg-icons';
+import { faQuestion, faPlay, faPen, faLocationDot, faDrawPolygon, faPaperclip, faLayerGroup, faLink, faLock, faGlobe } from '@fortawesome/free-solid-svg-icons';
 import { faCircleCheck, faImage, faImages, faMap } from '@fortawesome/free-regular-svg-icons';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -36,8 +37,35 @@ function PlacementSummary({ children }) {
     );
 }
 
-const FormModal = (props) => {
-    const [modalIsOpen, setModalIsOpen] = useState(false);
+// Only mount an editor for an active flow. The map point tool starts before
+// the form opens, and must survive the transition to the form.
+function FormModal(props) {
+    const previousOwner = useRef(props.email);
+    const switchedAccount = Boolean(previousOwner.current && previousOwner.current !== props.email);
+    const active = props.isOpen || props.initialPointToolSignal;
+    useEffect(() => {
+        previousOwner.current = props.email;
+        if (active && switchedAccount) props.onRequestClose?.();
+    }, [active, switchedAccount, props.email, props.onRequestClose]);
+    if (!active || switchedAccount) return null;
+    return <ProjectEditor {...props} />;
+}
+
+const ProjectEditor = (props) => {
+    const [savedDraft, setSavedDraft] = useState(() => readProjectDraft(props.email));
+    const [saveFailed, setSaveFailed] = useState(false);
+    const [needsFiles, setNeedsFiles] = useState(false);
+    const [showErrors, setShowErrors] = useState(false);
+    const formRef = useRef(null);
+    const choosingDraft = useRef(Boolean(savedDraft));
+    useEffect(() => {
+        // The previous focus target disappears when the draft chooser closes.
+        if (choosingDraft.current && !savedDraft) {
+            formRef.current?.querySelector('#project-visibility')?.focus({ preventScroll: true });
+        }
+        choosingDraft.current = Boolean(savedDraft);
+    }, [savedDraft]);
+    const active = useRef(true);
     const [isDrawingPolygon, setIsDrawingPolygon] = useState(false);
     const [isPlacingImageOverlay, setIsPlacingImageOverlay] = useState(false);
     const [isPlacingMultipoint, setIsPlacingMultipoint] = useState(false);
@@ -47,7 +75,7 @@ const FormModal = (props) => {
     const [polygonVertices, setPolygonVertices] = useState([]);
     const [polygonFillColor, setPolygonFillColor] = useState('#0077c0');
     const [polygonLineStyle, setPolygonLineStyle] = useState('solid');
-    const isModalOpen = modalIsOpen || props.isOpen;
+    const isModalOpen = props.isOpen;
     const lastPointToolSignalRef = useRef(null);
     const shouldCloseOnPointCancelRef = useRef(false);
 
@@ -107,59 +135,6 @@ const FormModal = (props) => {
         return () => window.removeEventListener('map-add-tools-cancel-placement', handler);
     });
 
-    // Clear all card-creation input so the next time this (always-mounted) modal
-    // opens it doesn't show data left over from the last card — e.g. points placed
-    // via the Add Points tool, a drawn polygon, or typed-in fields.
-    const resetFormState = () => {
-        setLocationType('point');
-        setMultiPoints([]);
-        setPolygonVertices([]);
-        setPolygonFillColor('#0077c0');
-        setPolygonLineStyle('solid');
-        setFormData({
-            name: '',
-            contact_email: props.email || '',
-            title: '',
-            category: '',
-            description: '',
-            funding: '',
-            org: '',
-            link: '',
-            tags: '',
-            latitude: '',
-            longitude: '',
-            is_public: true,
-        });
-        setLinks([{ url: '', text: '' }]);
-        setTagInput('');
-        setSelectedFiles([]);
-        previewGeneration.current += 1;
-        imageJobs.forEach(job => { if (job.url) URL.revokeObjectURL(job.url); });
-        setImageJobs([]);
-        createdCardRef.current = null;
-        setCreatedCardID(null);
-        setUploadMessage('');
-        setFramingJob(null);
-        setOverlayImageFile(null);
-        setOverlayImagePreview('');
-        setOverlayImageSlots([]);
-        setOverlayImageOpacity(0.85);
-        setPendingArcgisItems([]);
-        setPendingCustomLayerItems([]);
-    };
-
-    const handleCloseModal = () => {
-        setModalIsOpen(false);
-        setIsDrawingPolygon(false);
-        setIsPlacingImageOverlay(false);
-        setIsPlacingMultipoint(false);
-        setIsCreateCardOnboardingOpen(false);
-        resetFormState();
-        if (props.onRequestClose) {
-            props.onRequestClose();
-        }
-    };
-
     const handleOpenCreateCardHelp = () => {
         window.open('/user-manual?section=add-card', '_blank');
     };
@@ -176,31 +151,16 @@ const FormModal = (props) => {
         }
     }, [isCreateCardModalVisible, isCreateCardOnboardingOpen]);
 
-    const [formData, setFormData] = useState({
-        name: '',                         // display name
-        contact_email: props.email || '',
-        title: '',
-        category: '',
-        description: '',
-        funding: '',
-        org: '',
-        link: '',
-        tags: '',
-        latitude: '',
-        longitude: '',
-        is_public: true,                  // visibility: public by default
-    });
-
-    // Login can finish after this always-mounted modal has initialized. Only
-    // replace the default contact address; preserve a contact the user entered.
-    const previousAccountEmail = useRef(props.email || '');
+    const [formData, setFormData] = useState(() => emptyProject(props.email));
+    const [draftOwner, setDraftOwner] = useState(props.email);
     useEffect(() => {
-        const previousEmail = previousAccountEmail.current;
-        setFormData(prev => prev.contact_email === previousEmail
-            ? { ...prev, contact_email: props.email || '' }
-            : prev);
-        previousAccountEmail.current = props.email || '';
-    }, [props.email]);
+        // Authentication can finish after the editor opens. Preserve a contact
+        // already entered, and check for a prior draft before the first write.
+        if (draftOwner || !props.email) return;
+        setDraftOwner(props.email);
+        setSavedDraft(readProjectDraft(props.email));
+        setFormData(prev => ({ ...prev, contact_email: prev.contact_email || props.email }));
+    }, [draftOwner, props.email]);
 
     const [links, setLinks] = useState([{ url: '', text: '' }]);
     const [tagInput, setTagInput] = useState('');
@@ -214,6 +174,7 @@ const FormModal = (props) => {
     const previewGeneration = useRef(0);
     const removedImageIDs = useRef(new Set());
     const [uploadMessage, setUploadMessage] = useState('');
+    const [linkWarning, setLinkWarning] = useState('');
     const [framingJob, setFramingJob] = useState(null);
     const updateImageJob = (id, patch) => setImageJobs(prev => prev.map(job => job.id === id ? { ...job, ...patch } : job));
     const [overlayImageFile, setOverlayImageFile] = useState(null);
@@ -226,6 +187,109 @@ const FormModal = (props) => {
     const [isCustomLayerPickerOpen, setIsCustomLayerPickerOpen] = useState(false);
     const imageInputRef = useRef(null);
     const fileInputRef = useRef(null);
+
+    const latestJobs = useRef(imageJobs);
+    latestJobs.current = imageJobs;
+    useEffect(() => {
+        active.current = true;
+        return () => {
+            active.current = false;
+            previewGeneration.current += 1;
+            latestJobs.current.forEach(job => { if (job.url) URL.revokeObjectURL(job.url); });
+        };
+    }, []);
+
+    const hasFiles = Boolean(selectedFiles.length || imageJobs.length || overlayImageFile || overlayImageSlots.length);
+    const draft = useMemo(() => makeProjectDraft({
+        email: props.email, formData, tagInput, links, locationType, multiPoints, polygonVertices,
+        polygonFillColor, polygonLineStyle, pendingArcgisItems, pendingCustomLayerItems, needsFiles: needsFiles || hasFiles,
+    }), [props.email, formData, tagInput, links, locationType, multiPoints, polygonVertices,
+        polygonFillColor, polygonLineStyle, pendingArcgisItems, pendingCustomLayerItems, needsFiles, hasFiles]);
+
+    // Save on edit, including the last change before a reload. Opening an
+    // existing draft from the map must never replace it without a choice.
+    useEffect(() => {
+        if (!isModalOpen || !props.email || draftOwner !== props.email || savedDraft || createdCardID) return;
+        setSaveFailed(draft ? !saveProjectDraft(draft) : !clearProjectDraft(props.email));
+    }, [isModalOpen, props.email, draftOwner, savedDraft, createdCardID, draft]);
+
+    useEffect(() => {
+        if (!saveFailed && !hasFiles && !isSubmitting) return;
+        const warnBeforeLeaving = event => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warnBeforeLeaving);
+        return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+    }, [saveFailed, hasFiles, isSubmitting]);
+
+    const newLocation = Boolean(props.initialPolygonData || props.initialImageOverlayData || props.initialPointToolSignal);
+    const resumeDraft = () => {
+        const data = { ...savedDraft.formData, description: sanitizeHtml(savedDraft.formData.description) };
+        if (newLocation) {
+            data.latitude = formData.latitude;
+            data.longitude = formData.longitude;
+        } else {
+            setLocationType(savedDraft.locationType);
+            setMultiPoints(savedDraft.multiPoints);
+            setPolygonVertices(savedDraft.polygonVertices);
+            setPolygonFillColor(savedDraft.polygonFillColor);
+            setPolygonLineStyle(savedDraft.polygonLineStyle);
+        }
+        setFormData(data);
+        setLinks(savedDraft.links);
+        setTagInput(savedDraft.tagInput);
+        setPendingArcgisItems(savedDraft.arcgis);
+        setPendingCustomLayerItems(savedDraft.custom);
+        setNeedsFiles(savedDraft.needsFiles);
+        setSavedDraft(null);
+    };
+
+    const discardDraft = async () => {
+        if (submitRunning.current) return;
+        if (savedDraft || draft) {
+            const discard = await showAppConfirm('This removes the draft from this tab. You cannot undo this action.',
+                { title: 'Discard project draft?', confirmLabel: 'Discard draft' });
+            if (!discard || !active.current) return;
+            if (!clearProjectDraft(props.email)) {
+                showAppAlert('Could not remove the draft. Check your browser storage settings and try again.');
+                return;
+            }
+        }
+        if (savedDraft) setSavedDraft(null);
+        else props.onRequestClose?.();
+    };
+
+    const saveAndClose = async (askFirst = false) => {
+        if (submitRunning.current) return;
+        if (askFirst || hasFiles) {
+            const message = hasFiles
+                ? 'You will need to reselect files and images, place overlays again and recreate file links in the description.'
+                : 'Resume from Add Project in this tab before signing out or closing the tab.';
+            const save = await showAppConfirm(message, { title: 'Save draft and close?', confirmLabel: 'Save draft' });
+            if (!save || !active.current) return;
+        }
+        if (!saveProjectDraft(draft)) {
+            setSaveFailed(true);
+            showAppAlert('Could not save your draft. Keep the form open and check available browser storage.');
+            return;
+        }
+        props.onRequestClose?.();
+    };
+
+    const handleCloseModal = async event => {
+        // Don't let the same Escape key dismiss the new native confirmation.
+        if (event?.key === 'Escape') event.preventDefault();
+        if (submitRunning.current) return;
+        if (createdCardID) {
+            const leave = await showAppConfirm('The project exists. You can add the remaining images later by editing the project.',
+                { title: 'Leave unfinished uploads?', confirmLabel: 'Close' });
+            if (!leave || !active.current) return;
+        } else if (!savedDraft && draft) {
+            return saveAndClose(true);
+        }
+        props.onRequestClose?.();
+    };
 
     const handleInputChange = (e) => {
         setFormData({
@@ -291,40 +355,51 @@ const FormModal = (props) => {
     };
 
     const validateForm = () => {
-        const errors = [];
-        if (!props.username?.trim() || !props.email?.trim()) errors.push("Your account information is missing. Please sign in again before uploading.");
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.contact_email.trim()) || formData.contact_email.trim().length > 255) errors.push("Enter a valid contact email (up to 255 characters).");
-        if (!formData.name.trim()) errors.push("Name is required.");
-        if (!formData.title.trim() || formData.title.length > 255) errors.push("Title is required and must be <256 chars.");
-        if (locationType === 'polygon') {
-            if (polygonVertices.length < 3) errors.push("Polygon must have at least 3 points.");
-        } else if (locationType === 'image') {
-            const placedSlots = overlayImageSlots.filter(s => s.vertices && s.vertices.length >= 4);
-            if (placedSlots.length === 0 && polygonVertices.length < 4) errors.push("Image overlay must have at least one placed image.");
-            if (!overlayImageFile && !overlayImagePreview && placedSlots.length === 0) errors.push("At least one image is required for the map overlay.");
-        } else {
-            // 'point' tab: when coordinates were placed via the Add Points panel it's a
-            // multi-point card; otherwise validate the manually-typed single coordinate.
-            if (multiPoints.length < 1) {
-                if (!/^(-?\d+(\.\d{1,8})?)$/.test(formData.latitude)) errors.push("Latitude format is invalid.");
-                if (!/^(-?\d+(\.\d{1,8})?)$/.test(formData.longitude)) errors.push("Longitude format is invalid.");
-            }
+        const errors = {};
+        if (!formData.name.trim() || formData.name.length > 255) errors.name = 'Enter an author name of up to 255 characters.';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.contact_email.trim()) || formData.contact_email.trim().length > 255) {
+            errors.contact_email = 'Enter a valid contact email of up to 255 characters.';
         }
-        if (formData.description && htmlToPlainText(formData.description).length > 2000) errors.push("Description must be <2001 chars.");
-        if (formData.org && formData.org.length > 255) errors.push("Org must be <256 chars.");
-        if (formData.funding && formData.funding.length > 255) errors.push("Funding must be <256 chars.");
-        const serializedLink = serializeLinks(links);
-        if (serializedLink.length > 2000) errors.push("Links text is too long.");
+        if (!formData.title.trim() || formData.title.length > 255) errors.title = 'Enter a project title of up to 255 characters.';
+        if (formData.description && htmlToPlainText(formData.description).length > 2000) errors.description = 'Shorten the description to 2,000 characters.';
+        if (formData.funding.length > 255) errors.funding = 'Shorten the funding details to 255 characters.';
+        if (formData.org.length > 255) errors.org = 'Shorten the organization name to 255 characters.';
+        if (serializeLinks(links).length > 2000) errors.link = 'Shorten the links or remove a link.';
+        if (locationType === 'polygon') {
+            if (polygonVertices.length < 3) errors.location = 'Draw a polygon with at least 3 points.';
+        } else if (locationType === 'image') {
+            const placed = overlayImageSlots.some(slot => slot.vertices?.length >= 4);
+            if (!placed && (polygonVertices.length < 4 || (!overlayImageFile && !overlayImagePreview))) {
+                errors.location = 'Add an image and place it on the map.';
+            }
+        } else if (!multiPoints.length) {
+            const validCoordinate = (value, limit) => /^-?\d+(\.\d{1,8})?$/.test(value) && Math.abs(Number(value)) <= limit;
+            if (!validCoordinate(formData.latitude, 90)) errors.latitude = 'Enter −90 to 90 with up to 8 decimal places.';
+            if (!validCoordinate(formData.longitude, 180)) errors.longitude = 'Enter −180 to 180 with up to 8 decimal places.';
+        }
         return errors;
     };
+    const errors = showErrors ? validateForm() : {};
+    const fieldFeedback = name => errors[name] ? { 'aria-invalid': true, 'aria-describedby': 'project-error-' + name } : {};
+    const fieldError = name => errors[name] && <p className="project-field-error" id={'project-error-' + name}>{errors[name]}</p>;
 
     const handleSubmit = (event) => {
         event.preventDefault();
         if (submitRunning.current || imageJobs.some(job => ['queued', 'preparing', 'preview-failed'].includes(job.status))) return;
+        if (!props.username?.trim() || !props.email?.trim()) {
+            showAppAlert('Your account information is missing. Please sign in again before uploading.');
+            return;
+        }
         const wasCreated = Boolean(createdCardRef.current);
-        const formErrors = validateForm();
-        if (formErrors.length > 0) {
-            showAppAlert(formErrors.join("\n"));
+        const firstError = Object.keys(validateForm())[0];
+        if (firstError) {
+            setShowErrors(true);
+            const selector = {
+                description: '.rich-text-editor-content',
+                location: '.form-modal-location-content .location_button',
+                link: '.form-modal-link-input',
+            }[firstError] || '[name="' + firstError + '"]';
+            formRef.current.querySelector(selector)?.focus();
             return;
         }
 
@@ -432,18 +507,24 @@ const FormModal = (props) => {
         submitRunning.current = true;
         setIsSubmitting(true);
         setUploadMessage(wasCreated ? 'Retrying remaining images…' : 'Creating project…');
-        console.log("Uploading FormData:", [...formData2.entries()]);
 
         (createdCardRef.current ? Promise.resolve({ data: { card_id: createdCardRef.current } }) : api.post('/uploadForm', formData2, {
             headers: { 'Content-Type': 'multipart/form-data' }, skipRetry: true, timeout: 180000,
         }))
         .then(async response => {
             const newCardId = response.data?.card_id;
-            if (!newCardId && imageJobs.length) throw new Error('The server did not return a project ID.');
+            if (!newCardId) throw new Error('The server did not return a project ID.');
+            // Creation succeeded. A failed image upload may be retried, but must
+            // never offer a second copy of the project on the next visit.
+            clearProjectDraft(props.email);
+            if (!active.current) return;
             createdCardRef.current = newCardId;
             setCreatedCardID(newCardId);
-            if (!wasCreated && newCardId && pendingArcgisItems.length > 0) {
-                for (const item of pendingArcgisItems) {
+            let warning = linkWarning;
+            if (!wasCreated) {
+                let unlinked = 0;
+                for (const item of [...pendingArcgisItems, ...pendingCustomLayerItems]) {
+                    if (!active.current) return;
                     try {
                         await api.post('/cardArcGISLinks', {
                             card_id: newCardId,
@@ -455,33 +536,19 @@ const FormModal = (props) => {
                             item_type: item.item_type,
                             state_code: item.state_code,
                             folder_name: item.folder_name,
-                        });
-                    } catch (linkErr) {
-                        console.error('Failed to link ArcGIS item:', linkErr);
+                        }, { skipRetry: true });
+                    } catch {
+                        unlinked += 1;
                     }
                 }
-            }
-            if (!wasCreated && newCardId && pendingCustomLayerItems.length > 0) {
-                for (const item of pendingCustomLayerItems) {
-                    try {
-                        await api.post('/cardArcGISLinks', {
-                            card_id: newCardId,
-                            requester_email: props.email,
-                            service_key: item.service_key,
-                            layer_id: null,
-                            sublayer_index: null,
-                            display_name: item.display_name,
-                            item_type: item.item_type,
-                            state_code: '',
-                            folder_name: item.folder_name,
-                        });
-                    } catch (linkErr) {
-                        console.error('Failed to link custom layer:', linkErr);
-                    }
+                if (unlinked) {
+                    warning = `${unlinked} ${unlinked === 1 ? 'item was' : 'items were'} not linked. Edit the project to review its linked services and layers.`;
+                    setLinkWarning(warning);
                 }
             }
             let failed = false;
             for (const job of imageJobs.filter(item => item.status !== 'done')) {
+                if (!active.current) return;
                 updateImageJob(job.id, { status: 'uploading', progress: 0, error: '' });
                 setUploadMessage(`Uploading ${job.file.name}…`);
                 try {
@@ -500,17 +567,18 @@ const FormModal = (props) => {
                     updateImageJob(job.id, { status: 'failed', error: imageUploadError(error) });
                 }
             }
+            if (!active.current) return;
             if (failed) {
                 setUploadMessage('Project created. Some images failed. Retry remaining images; completed uploads will be kept.');
                 window.dispatchEvent(new CustomEvent('atlas:card-uploaded'));
                 return;
             }
-            handleCloseModal();
-            showAppAlert("Upload Successful");
+            props.onRequestClose?.();
+            showAppAlert(warning ? `Project created. ${warning}` : 'Upload Successful');
             window.dispatchEvent(new CustomEvent('atlas:card-uploaded'));
         })
         .catch(error => {
-            console.error("Upload error:", error.response?.data || error.message);
+            if (!active.current) return;
             const detail = error.response?.data?.detail;
             let message;
             if (error.response?.status === 401) {
@@ -605,7 +673,7 @@ const FormModal = (props) => {
         // Cancelling the map-tool launch with no points should close the whole flow.
         if (shouldCloseOnPointCancelRef.current) {
             shouldCloseOnPointCancelRef.current = false;
-            handleCloseModal();
+            props.onRequestClose?.();
         }
     };
 
@@ -652,10 +720,29 @@ const FormModal = (props) => {
             <Modal
                 isOpen={isCreateCardModalVisible}
                 onRequestClose={handleCloseModal}
-                className="form-modal"
+                className={savedDraft ? 'form-modal form-modal--resume' : 'form-modal'}
                 overlayClassName="form-modal-overlay"
+                contentLabel={savedDraft ? 'Resume project draft' : 'Create Project'}
                 ariaHideApp={false}
             >
+                <button className="close-modal-button" aria-label="Close create project" disabled={isSubmitting} onClick={handleCloseModal}>
+                    &times;
+                </button>
+                {savedDraft ? (
+                    <div className="project-draft-choice">
+                        <h2>Resume project draft?</h2>
+                        <strong>{savedDraft.formData.title.trim() || 'Untitled project'}</strong>
+                        <p>This draft is saved in this tab until you sign out or close the tab.</p>
+                        {savedDraft.needsFiles && <p>Reselect files and images, place overlays again and recreate file links in the description.</p>}
+                        {newLocation && <p>Resuming will replace the draft’s location with your new map selection.</p>}
+                        <div className="project-form-actions">
+                            <button type="button" className="cancel_button" onClick={discardDraft}>Start over</button>
+                            <button type="button" className="cancel_button project-draft-primary" onClick={resumeDraft}>
+                                {newLocation ? 'Resume with new location' : 'Resume draft'}
+                            </button>
+                        </div>
+                    </div>
+                ) : <>
                 <div className="form-modal-top-actions" data-onboarding-target="create-card-top-actions">
                     <button
                         type="button"
@@ -675,31 +762,56 @@ const FormModal = (props) => {
                         <FontAwesomeIcon icon={faPlay} />
                     </button>
                 </div>
-                <button className="close-modal-button" aria-label="Close create project" onClick={handleCloseModal}>
-                    &times;
-                </button>
                 <div data-onboarding-target="create-card-modal-root">
                 <h2 data-onboarding-target="create-card-title">Create Project</h2>
-                <form onSubmit={handleSubmit}>
+                <form ref={formRef} noValidate onSubmit={handleSubmit}>
                     {uploadMessage && <div className="image-upload-status" role="status">{uploadMessage}</div>}
+                    {linkWarning && <p className="project-field-error" role="alert">{linkWarning}</p>}
+                    {!createdCardID && (
+                        <div className="project-draft-notice">
+                            <div role="status">
+                                {saveFailed ? <strong>Draft not saved. Keep this form open and check browser storage.</strong> :
+                                    <><strong>{draft ? 'Draft saved in this tab.' : 'Drafts autosave in this tab.'}</strong> Signing out or closing the tab clears the draft.</>}
+                                {(hasFiles || needsFiles) && <span>Reselect images and files, place overlays again and recreate file links when resuming.</span>}
+                            </div>
+                            <button type="button" className="cancel_button" disabled={!draft || !props.email || isSubmitting}
+                                onClick={() => saveAndClose()} title="Save this draft and close the form">Save draft</button>
+                        </div>
+                    )}
                     <fieldset className="create-project-fields" disabled={isSubmitting || Boolean(createdCardID)}>
-                    <label>Author Name <span className="form-modal-required-star">*</span>:</label>
+                    <label htmlFor="project-visibility">Visibility:</label>
+                    <select id="project-visibility" name="is_public" aria-describedby="project-visibility-note"
+                        value={formData.is_public ? 'true' : 'false'}
+                        onChange={event => setFormData({ ...formData, is_public: event.target.value === 'true' })}>
+                        <option value="true">Public (visible to everyone)</option>
+                        <option value="false">Private (only visible to me)</option>
+                    </select>
+                    <p id="project-visibility-note">
+                        {formData.is_public
+                            ? 'Anyone can view the project, including its location, contact email and attachments.'
+                            : 'Only you can view this project. Links to external sites keep their own access settings.'}
+                    </p>
+                    <label htmlFor="project-author">Author Name <span className="form-modal-required-star">*</span>:</label>
                     <input 
                         type="text" 
+                        id="project-author" {...fieldFeedback('name')}
                         name="name" 
                         value={formData.name} 
                         onChange={handleInputChange} 
                         required 
                     />
 
+                    {fieldError('name')}
                     <label htmlFor="project-contact-email">Contact Email <span className="form-modal-required-star">*</span>:</label>
-                    <input id="project-contact-email" type="email" name="contact_email" value={formData.contact_email} onChange={handleInputChange} maxLength={255} required />
+                    <input id="project-contact-email" type="email" name="contact_email" value={formData.contact_email} onChange={handleInputChange} maxLength={255} required {...fieldFeedback('contact_email')} />
+                    {fieldError('contact_email')}
 
-                    <label>Title <span className="form-modal-required-star">*</span>:</label>
-                    <input type="text" name="title" value={formData.title} onChange={handleInputChange} required />
+                    <label htmlFor="project-title">Title <span className="form-modal-required-star">*</span>:</label>
+                    <input id="project-title" type="text" name="title" value={formData.title} onChange={handleInputChange} required {...fieldFeedback('title')} />
+                    {fieldError('title')}
 
-                    <label>Category (optional):</label>
-                    <select name="category" value={formData.category} onChange={handleInputChange}>
+                    <label htmlFor="project-category">Category (optional):</label>
+                    <select id="project-category" name="category" value={formData.category} onChange={handleInputChange}>
                         <option value="">Select a Category</option>
                         <option value="River">River</option>
                         <option value="Watershed">Watershed</option>
@@ -729,11 +841,14 @@ const FormModal = (props) => {
                         minHeight={110}
                     />
 
-                    <label>Funding (optional):</label>
-                    <input type="text" name="funding" value={formData.funding} onChange={handleInputChange} />
+                    {fieldError('description')}
+                    <label htmlFor="project-funding">Funding (optional):</label>
+                    <input id="project-funding" type="text" name="funding" value={formData.funding} onChange={handleInputChange} {...fieldFeedback('funding')} />
+                    {fieldError('funding')}
 
-                    <label>Organization (optional):</label>
-                    <input type="text" name="org" value={formData.org} onChange={handleInputChange} />
+                    <label htmlFor="project-org">Organization (optional):</label>
+                    <input id="project-org" type="text" name="org" value={formData.org} onChange={handleInputChange} {...fieldFeedback('org')} />
+                    {fieldError('org')}
 
                     <div className="form-modal-links-section">
                         <label className="form-modal-links-label">Links (optional):</label>
@@ -743,6 +858,8 @@ const FormModal = (props) => {
                                     type="text"
                                     className="form-modal-link-input"
                                     placeholder="URL"
+                                    aria-label={'Link address ' + (idx + 1)}
+                                    {...fieldFeedback('link')}
                                     value={linkItem.url}
                                     onChange={e => setLinks(links.map((l, i) => i === idx ? { ...l, url: e.target.value } : l))}
                                 />
@@ -750,6 +867,7 @@ const FormModal = (props) => {
                                     type="text"
                                     className="form-modal-link-input form-modal-link-text-input"
                                     placeholder="Display text (optional)"
+                                    aria-label={'Link display text ' + (idx + 1)}
                                     value={linkItem.text}
                                     onChange={e => setLinks(links.map((l, i) => i === idx ? { ...l, text: e.target.value } : l))}
                                 />
@@ -762,6 +880,7 @@ const FormModal = (props) => {
                                 )}
                             </div>
                         ))}
+                        {fieldError('link')}
                         <button
                             type="button"
                             className="form-modal-add-link-btn"
@@ -815,24 +934,30 @@ const FormModal = (props) => {
                             ) : (
                                 <div className="form-modal-lat-lng-row">
                                     <div className="form-modal-lat-lng-field">
-                                        <label>Latitude <span className="form-modal-required-star">*</span>:</label>
+                                        <label htmlFor="project-latitude">Latitude <span className="form-modal-required-star">*</span>:</label>
                                         <input
                                             type="text"
+                                            id="project-latitude"
+                                            {...fieldFeedback('latitude')}
                                             name="latitude"
                                             value={formData.latitude}
                                             onChange={handleInputChange}
                                             required
                                         />
+                                        {fieldError('latitude')}
                                     </div>
                                     <div className="form-modal-lat-lng-field">
-                                        <label>Longitude <span className="form-modal-required-star">*</span>:</label>
+                                        <label htmlFor="project-longitude">Longitude <span className="form-modal-required-star">*</span>:</label>
                                         <input
                                             type="text"
+                                            id="project-longitude"
+                                            {...fieldFeedback('longitude')}
                                             name="longitude"
                                             value={formData.longitude}
                                             onChange={handleInputChange}
                                             required
                                         />
+                                        {fieldError('longitude')}
                                     </div>
                                 </div>
                             )}
@@ -842,7 +967,7 @@ const FormModal = (props) => {
                     {locationType === 'polygon' && (
                         <div className="form-modal-location-content form-modal-polygon-section">
                             <p className="form-modal-location-description">Draw a polygon area on the map to represent a region instead of a single point.</p>
-                            <button type="button" className="location_button" onClick={handleStartPolygonDraw}>
+                            <button type="button" className="location_button" onClick={handleStartPolygonDraw} {...fieldFeedback('location')}>
                                 <FontAwesomeIcon icon={faMap} aria-hidden="true" />
                                 {polygonVertices.length >= 3 ? 'Redraw Polygon' : 'Draw Polygon on Map'}
                             </button>
@@ -857,7 +982,7 @@ const FormModal = (props) => {
                     {locationType === 'image' && (
                         <div className="form-modal-location-content form-modal-polygon-section">
                             <p className="form-modal-location-description">Place a georeferenced image overlay (PNG, JPG/JPEG, GIF, WebP) onto the map using four corner points.</p>
-                            <button type="button" className="location_button" onClick={handleStartImageOverlayPlacement}>
+                            <button type="button" className="location_button" onClick={handleStartImageOverlayPlacement} {...fieldFeedback('location')}>
                                 <FontAwesomeIcon icon={faMap} aria-hidden="true" />
                                 {overlayImageSlots.some(s => s.vertices && s.vertices.length >= 4) || polygonVertices.length >= 4
                                     ? 'Edit Image Placement'
@@ -886,6 +1011,7 @@ const FormModal = (props) => {
                         </div>
                     )}
 
+                    {fieldError('location')}
                     <CardTagEditor
                         optional
                         value={formData.tags}
@@ -893,16 +1019,6 @@ const FormModal = (props) => {
                         draft={tagInput}
                         onDraftChange={setTagInput}
                     />
-
-                    <label>Visibility:</label>
-                    <select
-                        name="is_public"
-                        value={formData.is_public !== false ? "true" : "false"}
-                        onChange={(e) => setFormData(prev => ({ ...prev, is_public: e.target.value !== "false" }))}
-                    >
-                        <option value="true">Public (visible to everyone)</option>
-                        <option value="false">Private (only visible to me)</option>
-                    </select>
 
                     <label>Attach Images (optional):</label>
                     <div
@@ -1025,12 +1141,18 @@ const FormModal = (props) => {
                         {job.status === 'preview-failed' && <button type="button" disabled={isSubmitting} onClick={() => prepareJob(job)}>Retry preview</button>}
                         {['failed', 'preview-failed'].includes(job.status) && <button type="button" disabled={isSubmitting} onClick={() => removeImage(imageJobs.indexOf(job))}>Remove from upload queue</button>}
                     </div>)}
-                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: "1rem" }} data-onboarding-target="create-card-submit-actions">
+                    <div className="project-form-actions" data-onboarding-target="create-card-submit-actions">
+                        {!createdCardID && <button type="button" className="project-visibility-summary" disabled={isSubmitting}
+                            onClick={() => formRef.current.elements.is_public.focus()} title="Change visibility">
+                            <FontAwesomeIcon icon={formData.is_public ? faGlobe : faLock} aria-hidden="true" />
+                            {formData.is_public ? 'Visible to everyone' : 'Only visible to you'}
+                        </button>}
+                        <button type="button" className="cancel_button" disabled={isSubmitting} onClick={createdCardID ? handleCloseModal : discardDraft}>{createdCardID ? 'Close' : 'Cancel'}</button>
                         <button type="submit" disabled={isSubmitting || imageJobs.some(job => ['queued', 'preparing', 'preview-failed'].includes(job.status))}>{isSubmitting ? 'Uploading…' : createdCardID ? 'Retry remaining images' : 'Submit'}</button>
-                        <button type="button" className="cancel_button" disabled={isSubmitting} onClick={handleCloseModal}>{createdCardID ? 'Close' : 'Cancel'}</button>
                     </div>
                 </form>
                 </div>
+                </>}
             </Modal>
 
             {framingJob && <ImageFramingModal key={framingJob.id} image={{ url: framingJob.url, presentation: framingJob.presentation }} aspectRatio={galleryFrameAspect(imageJobs.length, imageJobs.findIndex(job => job.id === framingJob.id))}

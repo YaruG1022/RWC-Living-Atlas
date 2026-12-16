@@ -192,6 +192,111 @@
     font-size: 14px;
 }
 
+.form-modal.form-modal--resume {
+    align-self: center;
+    width: min(460px, 94vw);
+    height: auto;
+    max-height: 94vh;
+    border-radius: 12px;
+}
+
+.project-draft-choice {
+    color: #364f63;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.project-draft-notice,
+.project-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.project-draft-notice {
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    color: #39556b;
+    font-size: 13px;
+    line-height: 1.45;
+    background: #f1f6f9;
+    border: 1px solid #d5e2eb;
+    border-radius: 8px;
+}
+
+.project-draft-notice [role="status"] {
+    flex: 1 1 215px;
+}
+
+.project-draft-notice span {
+    display: block;
+    margin-top: 4px;
+}
+
+.form-modal .project-draft-notice .cancel_button {
+    padding-inline: 12px;
+    font-size: 13px;
+}
+
+.project-form-actions {
+    justify-content: flex-end;
+    margin-top: 16px;
+}
+
+.form-modal .project-draft-primary {
+    color: #fff;
+    background: #2c5069;
+    border-color: #2c5069;
+}
+
+.form-modal .project-draft-primary:hover:not(:disabled) {
+    background: #1c3c53;
+}
+
+#project-visibility-note {
+    margin: -5px 0 16px;
+    color: #506678;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.project-visibility-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0;
+    margin-right: auto;
+    background: transparent;
+    border: 0;
+    color: #2c5069;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.form-modal .project-field-error {
+    margin: 5px 0 12px;
+    color: #9c361e;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.form-modal .create-project-fields [aria-invalid="true"] {
+    border-color: #aa4d36;
+    margin-bottom: 0;
+}
+
+.form-modal .create-project-fields :is(input, select):focus-visible {
+    outline: 2px solid #437697;
+    outline-offset: 1px;
+}
+
 .form-modal button[type="submit"] {
     background: #2c5069;
     border-color: #2c5069;
@@ -652,6 +757,18 @@
     .form-modal h2 {
         margin-right: 112px;
         font-size: 19px;
+    }
+
+    .project-draft-choice h2 {
+        margin-right: 24px;
+    }
+
+    .project-visibility-summary {
+        flex-basis: 100%;
+    }
+
+    .project-draft-notice [role="status"] {
+        flex-basis: 100%;
     }
 
     .form-modal-location-tab {

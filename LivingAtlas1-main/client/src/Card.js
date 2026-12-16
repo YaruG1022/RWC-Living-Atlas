@@ -1,3 +1,4 @@
+import { ProjectImage, storagePath, downloadAttachment, openOriginal, useProjectImage } from './projectMedia';
 import { showAppAlert, showAppConfirm } from './appDialogs';
 import { appendDescriptionFileTokens } from './descriptionAttachments';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -21,6 +22,7 @@ import RichTextEditor from './RichTextEditor';
 import CardDescriptionEditor from './CardDescriptionEditor';
 import { appendTags, CardTagEditor, CardTags, parseTags } from './CardTags';
 import RepresentationPreview from './RepresentationPreview';
+import ProjectLocationCover from './ProjectLocationCover';
 import { descriptionToHtml, htmlToPlainText } from './richTextUtils';
 import PolygonDrawingModal from './PolygonDrawingModal';
 import CoordinatesPanel from './CoordinatesPanel';
@@ -53,6 +55,11 @@ function serializeLinks(links) {
     const filtered = links.filter(l => l.url.trim() !== '');
     if (filtered.length === 0) return '';
     return JSON.stringify(filtered);
+}
+
+function displayValue(value) {
+    const text = String(value ?? '').trim();
+    return /^(none|n\/a)$/i.test(text) ? '' : text;
 }
 
 function Card(props) {
@@ -559,7 +566,7 @@ function Card(props) {
         // Helper: load an image URL through the backend URL proxy (avoids GCS CORS)
         const loadImageViaUrlProxy = async (url) => {
             const response = await api.get('/imageUrlProxy', {
-                params: { url },
+                params: { url: storagePath(url) },
                 responseType: 'arraybuffer'
             });
             const bytes = new Uint8Array(response.data);
@@ -850,7 +857,7 @@ function Card(props) {
 
     // NEW: If no new thumbnail selected, keep the existing one
     if (effectiveThumbnailLink && !thumbnail) {
-        formDataToSend.append("thumbnail_link", effectiveThumbnailLink);
+        formDataToSend.append("thumbnail_link", storagePath(effectiveThumbnailLink));
     }
 
     // If user uploaded a new thumbnail, append it as usual
@@ -1023,7 +1030,7 @@ function Card(props) {
         const targetType = conversionTargetType || formData.location_type;
         const isImageSave = targetType === 'image';
         const imageSlot = isImageSave ? ringStylesOrSlots[0] : null;
-        const imageChanged = Boolean(imageSlot?.file) || Boolean(imageSlot?.url && imageSlot.url !== getRepresentativeImageUrl());
+        const imageChanged = Boolean(imageSlot?.file) || Boolean(imageSlot?.url && !imageSlot.url.startsWith('blob:') && imageSlot.url !== getRepresentativeImageUrl());
         const flatVerts = isImageSave
             ? allRingsOrVerts.map(v => ({ ...v, ring: 0 }))
             : allRingsOrVerts.flatMap((ring, ringIdx) => {
@@ -1072,7 +1079,7 @@ function Card(props) {
             ...prev,
             location_type: targetType,
             polygon_vertices: flatVerts,
-            ...(imageSlot?.url && !imageSlot.file ? { thumbnail_link: imageSlot.url } : {}),
+            ...(imageSlot?.url && !imageSlot.file && !imageSlot.url.startsWith('blob:') ? { thumbnail_link: imageSlot.url } : {}),
             latitude: centroid.lat.toFixed(6),
             longitude: centroid.lng.toFixed(6),
             polygon_fill_color: primaryStyle.fillColor || prev.polygon_fill_color,
@@ -1601,7 +1608,13 @@ function Card(props) {
     };
 
     const displayCardData = isLearnMoreEditMode && learnMoreBackup ? learnMoreBackup : formData;
+    const cardMeta = parseTags(displayCardData.tags).join(', ') || displayValue(displayCardData.org)
+        || displayValue(displayCardData.category) || displayValue(displayCardData.name) || displayCardData.username;
+    const detailLinks = isLearnMoreModalVisible && !isLearnMoreEditMode
+        ? parseLinks(formData.link, formData.link_text).filter(link => displayValue(link?.url)) : [];
 
+    const overlaySource = isEditingPolygon && isImageCard && !isConvertingLocationType ? getRepresentativeImageUrl() : undefined;
+    const overlayImage = useProjectImage(overlaySource);
     const cardThumbnailSrc =
         displayCardData.thumbnail_link === '' ? '' :
         displayCardData.thumbnail_link && displayCardData.thumbnail_link.trim() !== ""
@@ -1627,14 +1640,14 @@ function Card(props) {
                             : isPolygonCard
                             ? `${(formData.polygon_vertices || []).length} vertices`
                             : formData.location_type === 'multipoint'
-                            ? `${(formData.polygon_vertices || []).length} points`
+                            ? `${(formData.polygon_vertices || []).length} ${formData.polygon_vertices?.length === 1 ? 'point' : 'points'}`
                             : ''}
                     </span>}
-                    {!isOverlayCard && (
+                    {!isOverlayCard && formData.latitude != null && formData.longitude != null && (
                         <span className="learn-more-representation-coordinates">
-                            <strong>Latitude:</strong> {formData.latitude ?? 'N/A'}
+                            <strong>Latitude:</strong> {formData.latitude}
                             {' | '}
-                            <strong>Longitude:</strong> {formData.longitude ?? 'N/A'}
+                            <strong>Longitude:</strong> {formData.longitude}
                         </span>
                     )}
                 </div>
@@ -1809,8 +1822,9 @@ function Card(props) {
             </span>
 
             <div className="card-thumbnail-container">
-                {cardCurrentImage.url && (SHOW_LEGACY_ORGANIZATION_LOGO || !isCardCurrentImageDefault) && failedCardImageUrl !== cardCurrentImage.url ? <img
+                {cardCurrentImage.url && (SHOW_LEGACY_ORGANIZATION_LOGO || !isCardCurrentImageDefault) && failedCardImageUrl !== cardCurrentImage.url ? <ProjectImage
                     src={cardCurrentImage.url}
+                    fallback={<ProjectLocationCover project={displayCardData} />}
                     alt={cardCurrentImage.alt || "Project Thumbnail"}
                     className={`card-thumbnail${isCardCurrentImageDefault ? '' : ' card-thumbnail--cover'}`}
                     onClick={handleOpenImagePreview}
@@ -1818,7 +1832,7 @@ function Card(props) {
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleOpenImagePreview(e); }}
                     role="button"
                     tabIndex={0}
-                /> : <div className="card-thumbnail card-thumbnail--empty">No image</div>}
+                /> : <ProjectLocationCover project={displayCardData} />}
                 
                 {/* Navigation arrows (only show if multiple images) */}
                 {hasMultipleImages && (
@@ -1860,7 +1874,7 @@ function Card(props) {
                 <h2 className="card-title">{displayCardData.title}</h2>
             </div>
             <div className="card-meta-row">
-                <p className="card-meta">{parseTags(displayCardData.tags).join(', ') || "No tags"}</p>
+                <p className="card-meta" title={cardMeta}>{cardMeta}</p>
                 <button
                     className="card-meta-zoom-btn"
                     data-onboarding-target={props.onboardingTargetPrefix ? `${props.onboardingTargetPrefix}-actions` : undefined}
@@ -2094,7 +2108,7 @@ function Card(props) {
                                             onClick={(e) => openImagePreviewAtIndex(e, index)}
                                             title={`Open image ${index + 1}`}
                                         >
-                                            <img
+                                            <ProjectImage
                                                 className="learn-more-all-image"
                                                 src={image.url}
                                                 alt={image.alt || `Project image ${index + 1}`}
@@ -2126,6 +2140,7 @@ function Card(props) {
                     ) : (
                         <>
 
+                    {(allImagesList.length > 0 || isLearnMoreEditMode) && (
                     <div data-onboarding-target="learn-more-image-area" className={isLearnMoreEditMode ? 'learn-more-image-area--editing' : undefined}>
 
                     <LearnMoreGallery
@@ -2144,6 +2159,7 @@ function Card(props) {
                         onSeeAll={() => setIsAllImagesView(true)}
                     />
                     </div>
+                    )}
 
                     <div data-onboarding-target="learn-more-text-area">
 
@@ -2173,7 +2189,7 @@ function Card(props) {
                         ) : (
                             <>
                                 <h2>{formData.title}</h2>
-                                <p className="learn-more-modal-subtitle">{formData.category || "Uncategorized"}</p>
+                                {displayValue(formData.category) && <p className="learn-more-modal-subtitle">{formData.category}</p>}
                             </>
                         )}
                     </div>
@@ -2304,35 +2320,31 @@ function Card(props) {
                     ) : (
                         <>
                             <div className="learn-more-fields-grid">
-                                <p><strong>Author:</strong> {formData.name}</p>
-                                <p><strong>Project Creator:</strong> {formData.username}</p>
-                                <p><strong>Contact Email:</strong> {formData.contact_email ?? formData.email}</p>
-                                <p><strong>Funding:</strong> {formData.funding || 'N/A'}</p>
-                                <p><strong>Organization:</strong> {formData.org || 'N/A'}</p>
+                                {formData.name && <p><strong>Author:</strong> {formData.name}</p>}
+                                {formData.username && <p><strong>Project Creator:</strong> {formData.username}</p>}
+                                {(formData.contact_email || formData.email) && <p><strong>Contact Email:</strong> {formData.contact_email || formData.email}</p>}
+                                {displayValue(formData.funding) && <p><strong>Funding:</strong> {formData.funding}</p>}
+                                {displayValue(formData.org) && <p><strong>Organization:</strong> {formData.org}</p>}
                             </div>
                             <div className="learn-more-location-section">
                                 {renderRepresentationPreview()}
                             </div>
-                            <div className="learn-more-links-view">
+                            {detailLinks.length > 0 && <div className="learn-more-links-view">
                                 <strong>Links:</strong>
-                                {(() => {
-                                    const links = parseLinks(formData.link, formData.link_text).filter(l => l.url.trim() !== '');
-                                    if (links.length === 0) return <span> N/A</span>;
-                                    return (
-                                        <ul className="learn-more-links-list">
-                                            {links.map((l, i) => (
-                                                <li key={i}>
-                                                    <a href={l.url} target="_blank" rel="noopener noreferrer">
-                                                        {l.text || l.url}
-                                                    </a>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    );
-                                })()}
-                            </div>
-                            <div className="learn-more-modal-description"><strong>Description:</strong> <span dangerouslySetInnerHTML={{ __html: descriptionToHtml(formData.description) }} /></div>
-                            <p><strong>Tags:</strong><CardTags value={formData.tags} /></p>
+                                <ul className="learn-more-links-list">
+                                    {detailLinks.map((link, index) => (
+                                        <li key={index}>
+                                            <a href={link.url} target="_blank" rel="noopener noreferrer">
+                                                {link.text || link.url}
+                                            </a>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>}
+                            {isLearnMoreModalVisible && displayValue(htmlToPlainText(formData.description)) && (
+                                <div className="learn-more-modal-description" onClick={downloadAttachment}><strong>Description:</strong> <span dangerouslySetInnerHTML={{ __html: descriptionToHtml(formData.description) }} /></div>
+                            )}
+                            {parseTags(formData.tags).length > 0 && <p><strong>Tags:</strong><CardTags value={formData.tags} /></p>}
                             <p><strong>Visibility:</strong> {formData.is_public !== false ? 'Public' : 'Private (only visible to you)'}</p>
                         </>
                     )}
@@ -2419,6 +2431,7 @@ function Card(props) {
                                         <li key={file.fileid || idx}>
                                             <a
                                                 href={`${api.defaults.baseURL}/downloadFile?fileID=${file.fileid}`}
+                                                onClick={downloadAttachment}
                                                 download
                                                 rel="noopener noreferrer"
                                             >
@@ -2683,9 +2696,9 @@ function Card(props) {
                         </>
                     )}
 
-                    <p className="learn-more-modal-created-date" style={{ marginTop: '1.5rem', color: '#888', fontSize: '0.9rem', textAlign: 'right' }}>
-                        <strong>Created:</strong> {formData.date ? new Date(formData.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : 'N/A'}
-                    </p>
+                    {formData.date && <p className="learn-more-modal-created-date" style={{ marginTop: '1.5rem', color: '#55677a', fontSize: '0.9rem', textAlign: 'right' }}>
+                        <strong>Created:</strong> {new Date(formData.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                    </p>}
                 </div>
                 </>}
 
@@ -2729,11 +2742,11 @@ function Card(props) {
                 {imageList.length > 1 && (
                     <button className="image-preview-nav image-preview-nav-prev" onClick={goToPrevImage} aria-label="Previous image">&#8249;</button>
                 )}
-                <img src={currentImage.url} alt="Project enlarged preview" className="image-preview-content" onError={(e) => { e.target.onerror = null; e.target.src = '/CEREO-logo.png'; }} />
+                <ProjectImage src={currentImage.url} alt="Project enlarged preview" className="image-preview-content" onError={(e) => { e.target.onerror = null; e.target.src = '/CEREO-logo.png'; }} />
                 {imageList.length > 1 && (
                     <button className="image-preview-nav image-preview-nav-next" onClick={goToNextImage} aria-label="Next image">&#8250;</button>
                 )}
-                {currentImage.original_url && <a className="image-preview-original" href={currentImage.original_url} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>Open original image</a>}
+                {currentImage.original_url && <a className="image-preview-original" href={currentImage.original_url} target="_blank" rel="noopener noreferrer" onClick={event => openOriginal(event, currentImage.original_url)}>Open original image</a>}
                 {imageList.length > 1 && (
                     <div className="image-preview-indicators">
                         {imageList.map((img, idx) => (
@@ -2917,7 +2930,7 @@ function Card(props) {
                         <label>Thumbnail:</label>
                         {preview && (
                             <div className="thumbnail-preview">
-                                <img
+                                <ProjectImage
                                     src={preview}
                                     alt="Thumbnail Preview"
                                     width="120"
@@ -2974,6 +2987,7 @@ function Card(props) {
                                     <li key={file.fileid || idx}>
                                         <a
                                             href={`${api.defaults.baseURL}/downloadFile?fileID=${file.fileid}`}
+                                            onClick={downloadAttachment}
                                             download
                                             rel="noopener noreferrer"
                                         >
@@ -3092,14 +3106,14 @@ function Card(props) {
             {/* Polygon/Image Editing Modal (from learn-more edit) */}
             {/* Wrap in a click-stopper so portal events don't bubble to the card's onClick */}
             <div onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
-            {isEditingPolygon && (
+            {isEditingPolygon && (!overlaySource || overlayImage !== undefined) && (
                 <PolygonDrawingModal
                     mode={conversionTargetType || (isImageCard ? 'image' : 'polygon')}
                     title={(conversionTargetType || formData.location_type) === 'image' ? (isConvertingLocationType ? 'Place Image' : 'Edit Image') : 'Draw Polygon'}
                     initialVertices={isConvertingLocationType ? [] : formData.polygon_vertices}
                     initialLineStyle={isConvertingLocationType ? undefined : formData.polygon_line_style}
                     initialFillColor={isConvertingLocationType ? undefined : formData.polygon_fill_color}
-                    initialImageUrl={(isImageCard && !isConvertingLocationType) ? getRepresentativeImageUrl() : undefined}
+                    initialImageUrl={overlayImage || undefined}
                     onSave={handlePolygonEditSave}
                     onCancel={handlePolygonEditCancel}
                 />

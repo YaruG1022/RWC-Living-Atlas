@@ -237,6 +237,70 @@ class PostgreSQLContracts(unittest.TestCase):
                 cursor.execute("DELETE FROM Users WHERE UserID IN (601, 602)")
         self.assertEqual(self.request("GET", path).json()["comments"], [])
 
+    def test_profile_preferences_and_bookmarks_belong_to_the_signed_in_account(self):
+        email, admin_email = "profile@example.invalid", "profile-admin@example.invalid"
+        self.seed_users([(701, "Reader", email, False), (702, "ProfileAdmin", admin_email, True)])
+        try:
+            member, admin = self.sign_in(email), self.sign_in(admin_email)
+            preferences = {"ui": {"cardViewMode": "list"}}
+
+            def post(path, status=200, **kwargs):
+                response = self.request("POST", path, headers=member, **kwargs)
+                self.assertEqual(response.status_code, status, path)
+
+            # Legacy clients still send a username. A rename must not move the bookmark.
+            post("/bookmarkCard", data={"username": "Reader", "cardID": 1})
+            post("/updateUsername", json={"email": email, "new_username": "Renamed"})
+            post("/bookmarkCard", data={"cardID": 1})  # A repeated save is idempotent.
+            post("/bookmarkCard", 404, data={"cardID": 2})  # Another user's private card.
+            post("/updateBio", json={"bio": "Researcher"})
+            post("/user_preferences", json={"email": email, "preferences": preferences})
+
+            def check_denied(headers, status):
+                bookmark = {"username": "Renamed", "cardID": 1}
+                for method, path, payload in [
+                    ("POST", "/updateUsername", {"json": {"email": email, "new_username": "Rejected"}}),
+                    ("POST", "/updateBio", {"json": {"email": email, "bio": "Rejected"}}),
+                    ("POST", "/uploadProfileImage", {
+                        "data": {"email": email}, "files": {"image": ("avatar.png", b"unused", "image/png")},
+                    }),
+                    ("POST", "/user_preferences", {"json": {"email": email, "preferences": {"ui": {}}}}),
+                    ("GET", "/user_preferences", {"params": {"email": email}}),
+                    ("POST", "/bookmarkCard", {"data": bookmark}),
+                    ("POST", "/unbookmarkCard", {"data": bookmark}),
+                    ("GET", "/getBookmarkedCards", {"params": {"username": "Renamed"}}),
+                ]:
+                    result = self.request(method, path, headers=headers, **payload)
+                    self.assertEqual(result.status_code, status, f"{method} {path}")
+
+            with patch("endpoint_files.images.save_image_asset") as upload:
+                check_denied({}, 401)
+                check_denied(admin, 403)  # Administration does not grant access to another user's data.
+                for suspended in (True, False):
+                    response = self.request("POST", "/set_user_suspension", headers=admin, json={
+                        "email": email, "is_suspended": suspended,
+                    })
+                    self.assertEqual(response.status_code, 200)
+                    check_denied(member, 401)  # Resuming cannot restore revoked sessions.
+                upload.assert_not_called()
+
+            with self.database.conn, self.database.conn.cursor() as cursor:
+                cursor.execute("SELECT username, bio, profile_image FROM Users WHERE UserID IN (701, 702) ORDER BY UserID")
+                self.assertEqual(cursor.fetchall(), [("Renamed", "Researcher", ""), ("ProfileAdmin", "", "")])
+                cursor.execute("SELECT UserID, CardID FROM Favorites WHERE UserID IN (701, 702)")
+                self.assertEqual(cursor.fetchall(), [(701, 1)])
+
+            fresh = self.sign_in(email)
+            saved = self.request("GET", "/user_preferences", headers=fresh, params={"email": email})
+            self.assertEqual(saved.json()["preferences"], preferences)
+            bookmarks = self.request("GET", "/getBookmarkedCards", headers=fresh)
+            self.assertEqual(bookmarks.json()["bookmarkedCards"], [{"cardID": 1}])
+            self.assertEqual(self.request("POST", "/unbookmarkCard", headers=fresh, data={"cardID": 1}).status_code, 200)
+            self.assertEqual(self.request("GET", "/getBookmarkedCards", headers=fresh).json()["bookmarkedCards"], [])
+        finally:
+            with self.database.conn, self.database.conn.cursor() as cursor:
+                cursor.execute("DELETE FROM Users WHERE UserID IN (701, 702)")
+
     def test_parallel_role_changes_keep_at_least_one_admin(self):
         admins = ("first-admin@example.invalid", "second-admin@example.invalid")
         self.seed_users([(201, "First admin", admins[0], True), (202, "Second admin", admins[1], True)])

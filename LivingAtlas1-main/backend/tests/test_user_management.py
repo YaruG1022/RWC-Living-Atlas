@@ -39,6 +39,44 @@ class UserManagementTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.client.aclose()
 
+    async def test_preferences_are_private_even_for_admins(self):
+        for method, params in [
+            ("GET", {"params": {"email": "member@example.invalid"}}),
+            ("POST", {"json": {"email": "member@example.invalid", "preferences": {"ui": {}}}}),
+        ]:
+            self.assertEqual((await self.client.request(method, "/user_preferences", **params)).status_code, 401)
+            self.cursor.fetchone.return_value = self.admin
+            result = await self.client.request(method, "/user_preferences", headers=self.headers, **params)
+            self.assertEqual(result.status_code, 403)
+        self.assertFalse(any("user_preferences" in call.args[0] for call in self.cursor.execute.call_args_list))
+
+    async def test_preferences_use_the_session_and_recheck_after_waiting_for_a_lock(self):
+        payload = {"preferences": {"ui": {"cardViewMode": "list"}}}
+        self.cursor.fetchone.side_effect = [self.admin, None]
+        request = await self.client.post("/user_preferences", headers=self.headers, json=payload)
+        self.assertEqual(request.status_code, 401)
+        self.assertIn("FOR UPDATE OF u", self.cursor.execute.call_args_list[1].args[0])
+        self.assertIn("FOR SHARE", self.cursor.execute.call_args.args[0])
+        self.assertFalse(any("INSERT" in call.args[0] for call in self.cursor.execute.call_args_list))
+
+        self.cursor.fetchone.side_effect = [self.admin, (1,), (payload["preferences"],)]
+        saved = await self.client.post("/user_preferences", headers=self.headers, json=payload)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(self.cursor.execute.call_args.args[1][0], self.admin[1])
+        self.cursor.fetchone.side_effect = [self.admin, (payload["preferences"],)]
+        loaded = await self.client.get("/user_preferences", headers=self.headers)
+        self.assertEqual(loaded.json(), {"email": self.admin[1], **payload})
+        self.assertIn("no-store", loaded.headers["cache-control"])
+
+    async def test_profile_reads_release_their_transaction_even_if_user_is_missing(self):
+        for path in ("/getBio", "/getProfileImage"):
+            for row, status in [((None,), 200), (None, 404)]:
+                self.cursor.fetchone.return_value = row
+                response = await self.client.get(path, params={"email": self.admin[1]})
+                self.assertEqual(response.status_code, status)
+        self.assertEqual(self.connection.__exit__.call_count, 4)
+        self.assertEqual(self.db.release_request_connection.call_count, 4)
+
     async def test_list_has_a_stable_shape_and_timestamps(self):
         self.cursor.fetchone.return_value = self.admin
         self.cursor.fetchall.return_value = [('Member', 'member@example.invalid', False, None, None, 'unknown', True)]

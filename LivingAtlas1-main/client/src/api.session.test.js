@@ -38,6 +38,22 @@ test('only first-party card comment routes receive the active session', async ()
     expect((await api.get('/cards/12/comments/other')).config.headers.get('Authorization')).toBeUndefined();
 });
 
+const personalRequests = [
+    ['post', '/updateUsername'], ['post', '/updateBio'], ['post', '/uploadProfileImage'],
+    ['get', '/user_preferences'], ['post', '/user_preferences'],
+    ['post', '/bookmarkCard'], ['post', '/unbookmarkCard'], ['get', '/getBookmarkedCards'],
+];
+
+test.each(personalRequests)('%s %s only sends the session to the configured backend for this account', async (method, url) => {
+    const local = await api({ method, url });
+    expect(local.config.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    const external = await api({ method, url, baseURL: 'https://other.example.invalid' });
+    expect(external.config.headers.get('Authorization')).toBeUndefined();
+    localStorage.setItem('email', 'different@example.invalid');
+    const otherTab = await api({ method, url });
+    expect(otherTab.config.headers.get('Authorization')).toBeUndefined();
+});
+
 test('a mismatched tab account never sends a stale session for deletion', async () => {
     localStorage.setItem('email', 'other@example.invalid');
     const deletion = await api.delete('/deleteCard');
@@ -47,6 +63,7 @@ test('a mismatched tab account never sends a stale session for deletion', async 
 });
 
 test.each([
+    ...personalRequests,
     ['post', '/uploadForm'],
     ['post', '/list_database'],
     ['post', '/set_user_suspension'],

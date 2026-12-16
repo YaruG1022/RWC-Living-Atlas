@@ -12,6 +12,7 @@ import axios from 'axios';
 import { showAll, filterCategory, filterTag, filterCategoryAndTag } from "./Filter.js";
 import { curLocationCoordinates, searchLocationCoordinates } from './Content1.js';
 import api from './api.js';
+import { getSessionToken } from './authSession';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faAngleDoubleLeft, faAngleDoubleRight, faHeart, faSearch, faTimes, faPlus, faMapMarkerAlt, faList, faGrip, faRightLeft, faThumbtack, faEllipsisV, faQuestion, faPlay } from '@fortawesome/free-solid-svg-icons';
 
@@ -493,12 +494,28 @@ function Content2(props) {
         if (activeViewer.current !== viewer) setCards([]);
         activeViewer.current = viewer;
         setBookmarkedCardIDs(new Set());
-        setBookmarksLoaded(!resolvedUsername);
-        if (resolvedUsername) {
-            fetchBookmarks();
-        } else {
+        if (!viewer.email && !viewer.username) {
+            setBookmarksLoaded(true);
             setShowFavoritesOnly(false);
+            return;
         }
+
+        setBookmarksLoaded(false);
+        const controller = new AbortController();
+        api.get('/getBookmarkedCards', { signal: controller.signal, skipRetry: true })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                setBookmarkedCardIDs(new Set(data.bookmarkedCards.map(card => card.cardID)));
+            })
+            .catch(error => {
+                if (!controller.signal.aborted && error.response?.status !== 401) {
+                    showAppAlert('Could not load favorites. Refresh the page to try again.');
+                }
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setBookmarksLoaded(true);
+            });
+        return () => controller.abort();
     }, [viewer]);
 
     useEffect(() => {
@@ -673,38 +690,36 @@ function Content2(props) {
         }
     }, [props.searchCondition, props.sidebarSearchRequestId, containerPanelSearchVersion, viewer]);
 
-    const fetchBookmarks = async () => {
-        console.log("Fetching bookmarks for:", resolvedUsername);
-
-        if (!resolvedUsername) {
-            console.warn("[fetchBookmarks] resolvedUsername is null or undefined, skipping API call.");
+    // Both card layouts use the signed-in account, even after a username change.
+    const toggleBookmark = async cardID => {
+        const token = getSessionToken();
+        if (!props.isLoggedIn || !token) {
+            setShowLoginPrompt(true);
             return;
         }
-        console.log("[fetchBookmarks] Sending GET /getBookmarkedCards request...");
-
+        if (!cardID) {
+            showAppAlert('Refresh the project list before updating favorites.');
+            return;
+        }
+        const adding = !bookmarkedCardIDs.has(cardID);
+        const body = new FormData();
+        body.append('cardID', cardID);
         try {
-            await new Promise(r => setTimeout(r, 50));
-            if (activeViewer.current !== viewer) return;
-
-            const res = await api.get('/getBookmarkedCards', {
-                params: { username: resolvedUsername }
+            await api.post(adding ? '/bookmarkCard' : '/unbookmarkCard', body, { skipRetry: true });
+            if (activeViewer.current !== viewer || token !== getSessionToken()) return;
+            setBookmarkedCardIDs(previous => {
+                const next = new Set(previous);
+                if (adding) next.add(cardID);
+                else next.delete(cardID);
+                return next;
             });
-            if (activeViewer.current !== viewer) return;
-
-            console.log("[fetchBookmarks] Raw bookmarked data:", res.data.bookmarkedCards);
-
-            const cardIDs = new Set(
-                res.data.bookmarkedCards.map(card =>
-                    card.cardID || card.cardid || card.CardID
-                )
-            );
-
-            setBookmarkedCardIDs(new Set(cardIDs));
-            setBookmarksLoaded(true);  //  mark loaded when done
         } catch (error) {
             if (activeViewer.current !== viewer) return;
-            console.error("[fetchBookmarks] Error fetching bookmarks:", error);
-            setBookmarksLoaded(true);  // avoid infinite spinner on error
+            if (error.response?.status === 401) {
+                if (!getSessionToken()) setShowLoginPrompt(true);
+            } else {
+                showAppAlert('Could not update favorites. Refresh the page and try again.');
+            }
         }
     };
 
@@ -1156,12 +1171,7 @@ function Content2(props) {
                                                             className={`card-list-menu-item${bookmarkedCardIDs.has(card.cardID) ? ' active-fav' : ''}`}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                if (!props.isLoggedIn) { setShowLoginPrompt(true); setOpenMenuCardID(null); return; }
-                                                                const endpoint = bookmarkedCardIDs.has(card.cardID) ? '/unbookmarkCard' : '/bookmarkCard';
-                                                                const fd = new FormData();
-                                                                fd.append('username', resolvedUsername);
-                                                                fd.append('cardID', card.cardID);
-                                                                api.post(endpoint, fd).then(() => fetchBookmarks()).catch(err => console.error(err));
+                                                                toggleBookmark(card.cardID);
                                                                 setOpenMenuCardID(null);
                                                             }}
                                                         >
@@ -1198,15 +1208,13 @@ function Content2(props) {
                                                     formData={{
                                                         ...card,
                                                         files: card.files || [],
-                                                        viewerUsername: resolvedUsername,
                                                         cardID: card.cardID
                                                     }}
                                                     forceOpenLearnMoreSignal={learnMoreSignal}
                                                     forceEditLocation={Boolean(learnMoreSignal && learnMoreRequest?.editLocation)}
                                                     isSelectedFromMap={false}
                                                     isFavorited={bookmarkedCardIDs.has(card.cardID)}
-                                                    username={resolvedUsername}
-                                                    fetchBookmarks={fetchBookmarks}
+                                                    onBookmarkChange={toggleBookmark}
                                                     isLoggedIn={props.isLoggedIn}
                                                     onZoom={() => handleCardClick(card)}
                                                     onboardingTargetPrefix={index === 0 ? 'onboarding-single-card' : undefined}
@@ -1231,15 +1239,13 @@ function Content2(props) {
                                             formData={{
                                                 ...card,
                                                 files: card.files || [],
-                                                viewerUsername: resolvedUsername,
                                                 cardID: card.cardID
                                             }}
                                             forceOpenLearnMoreSignal={learnMoreSignal}
                                             forceEditLocation={Boolean(learnMoreSignal && learnMoreRequest?.editLocation)}
                                             isSelectedFromMap={!!selectedCardIdFromMap && String(card.cardID) === selectedCardIdFromMap}
                                             isFavorited={bookmarkedCardIDs.has(card.cardID)}
-                                            username={resolvedUsername}
-                                            fetchBookmarks={fetchBookmarks}
+                                            onBookmarkChange={toggleBookmark}
                                             isLoggedIn={props.isLoggedIn}
                                             onZoom={() => handleCardClick(card)}
                                             onboardingTargetPrefix={index === 0 ? 'onboarding-single-card' : undefined}

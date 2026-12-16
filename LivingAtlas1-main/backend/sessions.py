@@ -61,9 +61,13 @@ def issue_token(cursor, user_id, purpose="session"):
     return token
 
 
-def require_account(cursor, token):
+def require_account(cursor, token, *, lock_user=False):
     if not token or not _token_format.fullmatch(token):
         raise invalid_session()
+    if lock_user:
+        # Match sign-in and suspension: acquire the table lock before the user
+        # row, so updating a profile never has to upgrade a lock mid-write.
+        cursor.execute("LOCK TABLE Users IN ROW EXCLUSIVE MODE")
     cursor.execute(
         """
         SELECT u.UserID, u.Email, COALESCE(u.Is_Admin, FALSE)
@@ -71,11 +75,33 @@ def require_account(cursor, token):
         JOIN Users u ON u.UserID = t.UserID
         WHERE t.TokenHash = %s AND t.Purpose = 'session' AND t.ExpiresAt > statement_timestamp()
           AND NOT u.Is_Suspended
-        """,
+        """ + (" FOR UPDATE OF u" if lock_user else ""),
         (_token_hash(token),),
     )
     account = cursor.fetchone()
     if account is None:
+        raise invalid_session()
+    return account
+
+
+def require_write_account(cursor, token, *, email=None):
+    """Bind a personal write to the signed-in user for this transaction."""
+    account = require_account(cursor, token, lock_user=True)
+    if email is not None and email != account[1]:
+        raise HTTPException(403, "You can only change your own account.")
+
+    # A logout, password reset or suspension could have revoked this session
+    # while we waited for the user row. Keep the token valid through the write.
+    cursor.execute(
+        """
+        SELECT 1 FROM AccountTokens
+        WHERE TokenHash = %s AND UserID = %s AND Purpose = 'session'
+          AND ExpiresAt > statement_timestamp()
+        FOR SHARE
+        """,
+        (_token_hash(token), account[0]),
+    )
+    if cursor.fetchone() is None:
         raise invalid_session()
     return account
 

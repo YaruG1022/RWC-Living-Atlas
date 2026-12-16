@@ -1,5 +1,11 @@
 import api from './api';
 
+// Local uploads are served by the backend. Keep absolute storage URLs intact.
+export function uploadedImageUrl(url) {
+    if (!url?.startsWith('/uploads/')) return url;
+    return (api.defaults?.baseURL || '').replace(/\/$/, '') + url;
+}
+
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 160000000;
 export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/bmp';

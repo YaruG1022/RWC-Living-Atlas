@@ -6,7 +6,8 @@ card
 
 """
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, HTTPException, Query
+from contextlib import contextmanager
+from fastapi import APIRouter, Depends, File, Form, UploadFile, HTTPException, Query, Response
 from database import conn, cur
 from typing import Optional
 import logging
@@ -18,7 +19,7 @@ import re
 import tempfile
 from endpoint_files.description_attachments import parse_attachment_tokens, resolve_attachment_token
 from database import get_connection, get_request_connection, release_request_connection
-from sessions import bearer_token, require_account
+from sessions import bearer_token, require_account, require_write_account
 from .file_utils import compress_file #importing my function that handles compressing files for use in /uploadForm
 
 
@@ -186,64 +187,68 @@ async def delete_file(fileID: int):
         print(f"[DELETE FILE ERROR] {e}")
         raise HTTPException(status_code=500, detail=f"Error deleting file: {e}")
 
-@card_router.post("/bookmarkCard")
-async def bookmark_card(username: str = Form(...), cardID: int = Form(...)):
+@contextmanager
+def _bookmark_account(token, username, *, writing=False):
+    connection = get_request_connection()
+    if connection is None:
+        raise HTTPException(503, "Favorites are temporarily unavailable.")
     try:
-        print(f"[BOOKMARK] Incoming request: username={username}, cardID={cardID}")
-        cur.execute("""
-            INSERT INTO Favorites (UserID, CardID)
-            SELECT u.UserID, %s
-            FROM Users u
-            WHERE LOWER(u.Username) = LOWER(%s)
+        with connection, connection.cursor() as cursor:
+            authenticate = require_write_account if writing else require_account
+            user_id, _, _ = authenticate(cursor, token)
+            if username is not None:
+                # Older clients supply a name. Only use it to reject a stale or mismatched request.
+                cursor.execute("SELECT 1 FROM Users WHERE UserID = %s AND Username = %s", (user_id, username))
+                if cursor.fetchone() is None:
+                    raise HTTPException(403, "Favorites belong to the signed-in account.")
+            yield cursor, user_id
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Favorites request failed (%s)", type(exc).__name__)
+        raise HTTPException(500, "Could not complete the favorites request.") from None
+    finally:
+        release_request_connection(connection)
+
+
+@card_router.post("/bookmarkCard")
+def bookmark_card(cardID: int = Form(..., gt=0), username: Optional[str] = Form(None), token=Depends(bearer_token)):
+    with _bookmark_account(token, username, writing=True) as (cursor, user_id):
+        # Match /allCards visibility and keep it stable through the insertion.
+        cursor.execute("""
+            SELECT 1 FROM Cards
+            WHERE CardID = %s AND (COALESCE(is_public, TRUE) OR UserID = %s)
+            FOR SHARE
+        """, (cardID, user_id))
+        if cursor.fetchone() is None:
+            raise HTTPException(404, "Project not found.")
+        cursor.execute("""
+            INSERT INTO Favorites (UserID, CardID) VALUES (%s, %s)
             ON CONFLICT DO NOTHING
-        """, (cardID, username))
-        conn.commit()
-        return {"message": "Card bookmarked successfully"}
-    except Exception as e:
-        print(f"[BOOKMARK ERROR] {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        """, (user_id, cardID))
+    return {"message": "Card bookmarked successfully"}
+
 
 @card_router.post("/unbookmarkCard")
-async def unbookmark_card(username: str = Form(...), cardID: int = Form(...)):
-    try:
-        print(f"[UNBOOKMARK] Incoming request: username={username}, card_id={cardID}")
-        cur.execute("""
-            DELETE FROM Favorites
-            WHERE UserID = (SELECT UserID FROM Users WHERE LOWER(Username) = LOWER(%s))
-              AND CardID = %s
-        """, (username, cardID))
-        conn.commit()
-        return {"message": "Card removed from bookmarks"}
-    except Exception as e:
-        print(f"[UNBOOKMARK ERROR] {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+def unbookmark_card(cardID: int = Form(..., gt=0), username: Optional[str] = Form(None), token=Depends(bearer_token)):
+    with _bookmark_account(token, username, writing=True) as (cursor, user_id):
+        # Users can still remove their own favorite after its project becomes private.
+        cursor.execute("DELETE FROM Favorites WHERE UserID = %s AND CardID = %s", (user_id, cardID))
+    return {"message": "Card removed from bookmarks"}
+
 
 @card_router.get("/getBookmarkedCards")
-def get_bookmarked_cards(username: str):
-    try:
-        username = username.strip()
-        cur.execute("SELECT UserID FROM Users WHERE LOWER(Username) = LOWER(%s)", (username,))
-        result = cur.fetchone()
-
-        if not result:
-            return {"bookmarkedCards": []}
-
-        user_id = result[0]
-        cur.execute("""
-            SELECT c.CardID AS "cardID"
+def get_bookmarked_cards(response: Response, username: Optional[str] = None, token=Depends(bearer_token)):
+    response.headers["Cache-Control"] = "private, no-store"
+    with _bookmark_account(token, username) as (cursor, user_id):
+        cursor.execute("""
+            SELECT c.CardID
             FROM Favorites f
             JOIN Cards c ON f.CardID = c.CardID
-            WHERE f.UserID = %s
+            WHERE f.UserID = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = f.UserID)
         """, (user_id,))
+        return {"bookmarkedCards": [{"cardID": row[0]} for row in cursor.fetchall()]}
 
-        rows = cur.fetchall()
-        columns = ["cardID"]
-        data = [dict(zip(columns, row)) for row in rows]
-        return {"bookmarkedCards": data}
-
-    except Exception as e:
-        print(f"[EXCEPTION] {e}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 @card_router.get("/downloadFile")
 def downloadFile(fileID: int):

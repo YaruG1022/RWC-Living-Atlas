@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faUserCircle } from '@fortawesome/free-solid-svg-icons';
 import api from './api.js';
+import { uploadedImageUrl } from './imageUploads';
 import './Navbar.css';
 import { SHOW_LEGACY_ORGANIZATION_LOGO } from './branding';
 
@@ -119,7 +120,7 @@ function Navbar({ isLoggedIn, isAdmin, username, email, onLogout }) {
               onClick={toggleModal}
           >
             {profileImageUrl ? (
-              <img src={profileImageUrl} alt="Profile" className="profile-avatar-image" />
+              <img src={uploadedImageUrl(profileImageUrl)} alt="Profile" className="profile-avatar-image" />
             ) : (
               <FontAwesomeIcon icon={faUserCircle} className="profile-icon" />
             )}
@@ -129,7 +130,7 @@ function Navbar({ isLoggedIn, isAdmin, username, email, onLogout }) {
                 <div className="profile-modal-header">
                   <div className="profile-modal-avatar-wrap">
                     {profileImageUrl ? (
-                      <img src={profileImageUrl} alt="Profile" className="profile-modal-avatar-image" />
+                      <img src={uploadedImageUrl(profileImageUrl)} alt="Profile" className="profile-modal-avatar-image" />
                     ) : (
                       <FontAwesomeIcon icon={faUserCircle} className="profile-modal-avatar-icon" />
                     )}

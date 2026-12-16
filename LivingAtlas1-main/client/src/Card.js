@@ -97,7 +97,7 @@ function Card(props) {
     });
     const [loading, setLoading] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
-    const [isFavorited, setIsFavorited] = useState(false);
+    const isFavorited = props.isLoggedIn && props.isFavorited;
     const [showLoginPrompt, setShowLoginPrompt] = useState(false);
     const [linkedArcgisItems, setLinkedArcgisItems] = useState([]);
     const [arcgisLegends, setArcgisLegends] = useState({}); // { serviceKey: legendData }
@@ -162,10 +162,6 @@ function Card(props) {
             );
         }
     }, [props.formData]);
-
-    useEffect(() => {
-        setIsFavorited(props.isFavorited);
-    }, [props.isFavorited]);
 
     const showLinkedCustomLayer = useCallback((item,checked) => {
         toggleSharedCardLayer(item,checked,undefined,layerViewerEmail).catch(error => {
@@ -658,48 +654,13 @@ function Card(props) {
         doc.save(`${safeName}.pdf`);
     };
 
-    const handleFavoriteClick = async (e) => {
+    const handleFavoriteClick = (e) => {
         e.stopPropagation();
-
         if (!props.isLoggedIn) {
             setShowLoginPrompt(true);
             return;
         }
-
-        const cardID = formData.cardID || props.cardID;
-        const username = formData.viewerUsername || formData.username || props.username;
-
-        console.log("cardID being sent:", cardID);
-        console.log("username being sent:", username);
-
-        if (!cardID) {
-            console.error("Missing cardID");
-            showAppAlert("Error: Cannot favorite this project — missing project ID.");
-            return;
-        }
-
-        if (!username) {
-            console.error("Missing username");
-            showAppAlert("Error: Cannot favorite this project — missing username.");
-            return;
-        }
-
-        try {
-            const endpoint = !isFavorited ? '/bookmarkCard' : '/unbookmarkCard';
-            const formData = new FormData();
-            formData.append('username', username);
-            formData.append('cardID', cardID);
-
-            await api.post(endpoint, formData);
-
-            setIsFavorited(prev => !prev);
-
-            if (props.fetchBookmarks) props.fetchBookmarks();
-            if (props.onBookmarkChange) props.onBookmarkChange();
-
-        } catch (error) {
-            console.error('Error toggling bookmark:', error);
-        }
+        props.onBookmarkChange?.(formData.cardID || props.cardID);
     };
 
     const isPolygonCard = formData.location_type === 'polygon';

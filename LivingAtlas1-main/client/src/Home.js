@@ -976,8 +976,8 @@ function Home(props) {
                     await saveUserPreferences(props.email, mergedPreferences);
                     clearPendingLocalPreferences();
                 }
-            } catch (error) {
-                console.warn('[Home] Failed to load user preferences:', error);
+            } catch {
+                console.warn('[Home] Failed to load user preferences.');
             } finally {
                 if (!cancelled) {
                     setPreferencesLoaded(true);
@@ -1010,8 +1010,8 @@ function Home(props) {
                     cardPanelSide,
                     chatbotDisplayMode,
                 },
-            }).catch(error => {
-                console.warn('[Home] Failed to save user preferences:', error);
+            }).catch(() => {
+                console.warn('[Home] Failed to save user preferences.');
             });
         }, 300);
 
@@ -1149,6 +1149,7 @@ function Home(props) {
 
                 {/* Upload Panel */}
                 <ArcgisUploadPanel
+                    userEmail={props.isLoggedIn ? props.email : ''}
                     isOpen={isUploadPanelOpen}
                     onClose={() => setIsUploadPanelOpen(false)}
                     splitBottom={cardPanelSide === 'left' && !isCollapsed}

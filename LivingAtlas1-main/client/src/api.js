@@ -7,7 +7,12 @@ const api = axios.create({
   //https://verdant-smakager-ef450d.netlify.app    //Netlify Frontend Link
 });
 
+const personalPaths = [
+  '/updateUsername', '/updateBio', '/uploadProfileImage', '/user_preferences',
+  '/bookmarkCard', '/unbookmarkCard', '/getBookmarkedCards',
+];
 const sessionPaths = new Set([
+  ...personalPaths,
   '/reset-password',
   '/account/two-factor',
   '/account/two-factor/verify',
@@ -22,6 +27,7 @@ const sessionPaths = new Set([
   '/uploadAccount',
 ]);
 const sessionExpiryPaths = new Set([
+  ...personalPaths,
   '/uploadForm', '/deleteCard', '/session/heartbeat', '/list_database', '/set_user_suspension',
 ]);
 const isCommentPath = path => /^\/cards\/\d+\/comments(?:\/\d+)?$/.test(path);

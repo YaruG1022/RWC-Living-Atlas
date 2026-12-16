@@ -326,6 +326,11 @@ class UserRoleUpdateRequest(BaseModel):
     is_admin: StrictBool
 
 
+class UserSuspensionRequest(BaseModel):
+    email: str
+    is_suspended: StrictBool
+
+
 @contextmanager
 def account_management_cursor():
     """Give each management request its own recoverable transaction."""
@@ -361,7 +366,7 @@ def list_database(token: str = Depends(bearer_token)):
                        ) THEN 'online'
                        WHEN u.PresenceObserved THEN 'offline'
                        ELSE 'unknown'
-                   END
+                   END, u.Is_Suspended
             FROM Users u
             """,
             (PRESENCE_WINDOW_SECONDS,),
@@ -375,6 +380,7 @@ def list_database(token: str = Depends(bearer_token)):
                 "created_at": row[3],
                 "last_online_at": row[4],
                 "presence_status": row[5],
+                "is_suspended": row[6],
             }
             for row in rows
         ]}
@@ -412,16 +418,38 @@ def edit_user_role(user_info: UserRoleUpdateRequest, token: str = Depends(bearer
         # Serialize role changes so concurrent requests cannot demote every admin.
         cursor.execute("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
         require_admin(cursor, token)
-        cursor.execute("SELECT COALESCE(is_admin, false) FROM users WHERE email = %s", (user_info.email,))
+        cursor.execute("SELECT is_admin AND NOT is_suspended FROM users WHERE email = %s", (user_info.email,))
         row = cursor.fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="User not found")
         if row[0] and not user_info.is_admin:
-            cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin = TRUE")
+            cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin AND NOT is_suspended")
             if cursor.fetchone()[0] <= 1:
                 raise HTTPException(status_code=409, detail="The last admin must keep the Admin role. Promote another user first.")
         cursor.execute("UPDATE users SET is_admin = %s WHERE email = %s", (user_info.is_admin, user_info.email))
     return {"success": True, "message": "User role updated successfully."}
+
+
+@account_router.post("/set_user_suspension")
+def set_user_suspension(request: UserSuspensionRequest, token: str = Depends(bearer_token)):
+    with account_management_cursor() as cursor:
+        require_admin(cursor, token)
+        # Serialize with role changes and sign-in. The acting admin must still be
+        # active after the lock, so two admins cannot suspend each other.
+        cursor.execute("LOCK TABLE Users IN SHARE ROW EXCLUSIVE MODE")
+        admin_id, _, _ = require_admin(cursor, token)
+        cursor.execute("SELECT UserID FROM Users WHERE Email = %s FOR UPDATE", (request.email,))
+        target = cursor.fetchone()
+        if target is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        user_id = target[0]
+        if user_id == admin_id and request.is_suspended:
+            raise HTTPException(status_code=409, detail="You cannot suspend your own account.")
+        cursor.execute("UPDATE Users SET Is_Suspended = %s WHERE UserID = %s", (request.is_suspended, user_id))
+        if request.is_suspended:
+            clear_challenges(cursor, user_id)
+            revoke_user_sessions(cursor, user_id)
+    return {"success": True, "is_suspended": request.is_suspended}
 
 
 @account_router.post("/delete_user/{email}")
@@ -451,7 +479,7 @@ def deny_request(email: str, token: str = Depends(bearer_token)):
 @account_router.post("/forgot-password")
 def forgot_password(request: ForgotPasswordRequest, background_tasks: BackgroundTasks):
     with account_management_cursor() as cursor:
-        cursor.execute("SELECT UserID, Email FROM Users WHERE Email = %s FOR UPDATE", (request.email,))
+        cursor.execute("SELECT UserID, Email FROM Users WHERE Email = %s AND NOT Is_Suspended FOR UPDATE", (request.email,))
         account = cursor.fetchone()
         if account:
             token = issue_token(cursor, account[0], purpose="password_reset")
@@ -510,7 +538,8 @@ def verify_login(cursor, email, password):
     cursor.execute("LOCK TABLE Users IN ROW EXCLUSIVE MODE")
     cursor.execute(
         """
-        SELECT UserID, Username, Email, COALESCE(Is_Admin, FALSE), Salt, HashedPassword, EmailTwoFactorEnabled
+        SELECT UserID, Username, Email, COALESCE(Is_Admin, FALSE), Salt, HashedPassword,
+               EmailTwoFactorEnabled, Is_Suspended
         FROM Users WHERE Email = %s FOR UPDATE
         """,
         (email,),
@@ -518,6 +547,11 @@ def verify_login(cursor, email, password):
     account = cursor.fetchone()
     if account is None or not compare_digest(hash_password(password, account[4]), account[5]):
         return None
+    if account[7]:
+        raise HTTPException(
+            status_code=403, detail="Your account is suspended. Contact an administrator for help.",
+            headers={"Cache-Control": "no-store"},
+        )
     return (*account[:4], account[6])
 
 
@@ -587,6 +621,7 @@ def lock_login_challenge_account(cursor, challenge_id):
         SELECT u.UserID, u.Username, u.Email, COALESCE(u.Is_Admin, FALSE)
         FROM EmailTwoFactorChallenges c JOIN Users u ON u.UserID = c.UserID
         WHERE c.ChallengeHash = %s AND c.Purpose = 'login' AND u.EmailTwoFactorEnabled
+          AND NOT u.Is_Suspended
         FOR UPDATE OF u
         """,
         (challenge_hash(challenge_id),),

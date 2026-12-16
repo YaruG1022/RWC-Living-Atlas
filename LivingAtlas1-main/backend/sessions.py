@@ -70,6 +70,7 @@ def require_account(cursor, token):
         FROM AccountTokens t
         JOIN Users u ON u.UserID = t.UserID
         WHERE t.TokenHash = %s AND t.Purpose = 'session' AND t.ExpiresAt > statement_timestamp()
+          AND NOT u.Is_Suspended
         """,
         (_token_hash(token),),
     )
@@ -124,7 +125,7 @@ def consume_reset_token(cursor, token):
         """
         SELECT u.UserID FROM AccountTokens t JOIN Users u ON t.UserID = u.UserID
         WHERE t.TokenHash = %s AND t.Purpose = 'password_reset'
-          AND t.ExpiresAt > statement_timestamp()
+          AND t.ExpiresAt > statement_timestamp() AND NOT u.Is_Suspended
         FOR UPDATE OF u
         """,
         (token_hash,),

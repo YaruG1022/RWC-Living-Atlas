@@ -2,6 +2,7 @@ import os
 import psycopg2
 from custom_layer_schema import ensure_custom_layer_schema
 from card_link_schema import ensure_card_link_schema
+from card_comment_schema import ensure_card_comment_schema
 from email_two_factor import ensure_email_two_factor_schema
 from psycopg2 import OperationalError, errorcodes, errors
 from psycopg2.pool import ThreadedConnectionPool
@@ -134,6 +135,7 @@ def _ensure_schema():
     try:
         ensure_custom_layer_schema(cur)
         ensure_card_link_schema(cur)
+        ensure_card_comment_schema(cur)
         # Fresh databases need the same bookmark relation as existing deployments.
         cur.execute("""
             CREATE TABLE IF NOT EXISTS Favorites (
@@ -154,6 +156,7 @@ def _ensure_schema():
         """)
         cur.execute("""
             ALTER TABLE Users ADD COLUMN IF NOT EXISTS PresenceObserved BOOLEAN NOT NULL DEFAULT FALSE;
+            ALTER TABLE Users ADD COLUMN IF NOT EXISTS Is_Suspended BOOLEAN NOT NULL DEFAULT FALSE;
             ALTER TABLE AccountTokens ADD COLUMN IF NOT EXISTS LastSeenAt TIMESTAMPTZ;
         """)
         ensure_email_two_factor_schema(cur)

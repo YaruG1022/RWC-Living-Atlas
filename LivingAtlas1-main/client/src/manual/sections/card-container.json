@@ -148,7 +148,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The heart icon in the upper-right corner of each project lets you save projects to your personal favorites list. An outlined heart means unfavorited; a filled red heart means favorited. Click to toggle. Hover to see the scale effect."
+          "text": "Sign in and click the heart in the upper-right corner of a project to save it to your private favorites list. A filled red heart means the project is saved. Click it again to remove the project. Changing your username keeps your favorites intact."
         }
       ]
     },

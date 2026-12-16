@@ -158,6 +158,12 @@ export const guiReleases = [
                 ],
             },
             {
+                title: 'Profile and Favorites Privacy',
+                items: [
+                    'Only you can update your profile, manage your favorites and access your saved preferences when signed in. Your favorites stay with your account if you change your username.',
+                ],
+            },
+            {
                 title: 'Project Form and Tags',
                 items: [
                     'Press Enter or a comma to add a tag. Tags appear below the field and use the same style in project details.',

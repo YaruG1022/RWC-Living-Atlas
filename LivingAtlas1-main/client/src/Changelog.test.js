@@ -19,7 +19,7 @@ test('dialog and history display the same categorized release with earlier histo
     expect(onlineStatusDates).toEqual(['11/21/2026']);
     const december16 = releaseSection('12/16/2026');
     expect(december16.open).toBe(true);
-    for (const name of ['Project Comments', 'Account Suspension', 'Project Form and Tags']) {
+    for (const name of ['Project Comments', 'Account Suspension', 'Profile and Favorites Privacy', 'Project Form and Tags']) {
         expect(within(december16).getByRole('heading', { name })).toBeInTheDocument();
     }
     const november21 = releaseSection('11/21/2026');

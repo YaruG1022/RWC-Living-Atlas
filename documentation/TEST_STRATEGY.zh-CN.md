@@ -79,6 +79,7 @@ flowchart TD
 | 场景 | 判定依据 | 本地证据 |
 |---|---|---|
 | 暂停和恢复 | 两个旧会话（sessions）均失效，恢复后重新登录，内容保留 | [账户与留言验证](reviews/account-suspension-card-comments/README.md) |
+| 个人资料、偏好和书签 | 仅本人能保存，偏好与书签仅本人可读。访客和失效会话（sessions）收到 `401`，冒用他人身份收到 `403`。改名后书签保留 | [本地核验](reviews/account-suspension-card-comments/README.md) · [个人资料](../LivingAtlas1-main/backend/tests/test_profile_writes.py) · [书签](../LivingAtlas1-main/backend/tests/test_bookmarks.py) |
 | 卡片留言 | 访客可读公开留言，登录后可发，只有拥有者和管理员可删，私有卡片隔离 | [留言权限测试（permission tests）](../LivingAtlas1-main/backend/tests/test_card_comments.py) |
 | 创建和编辑卡片 | 标签（tags）支持回车、逗号、移除和保存。位置提示在窄屏可读 | [界面验证（interface verification）](reviews/account-suspension-card-comments/README.md) |
 

@@ -96,6 +96,63 @@ test('restoring a field to its saved value removes the close warning',async()=>{
     expect(showAppConfirm).not.toHaveBeenCalled();
 });
 
+test('the comments toolbar opens the current card and protects a draft on return and close', async () => {
+    await open(false);
+    api.get.mockImplementation(url => Promise.resolve({ data: url === '/cards/101/comments'
+        ? { comments: [], can_post: true, can_delete: false, has_more: false } : { data: [] } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Comments' }));
+    const draft = await screen.findByRole('textbox', { name: 'Add a comment' });
+    fireEvent.change(draft, { target: { value: 'Keep this draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to project' }));
+    await waitFor(() => expect(showAppConfirm).toHaveBeenCalledTimes(1));
+    expect(draft).toHaveValue('Keep this draft');
+    fireEvent.keyDown(draft, { key: 'Escape' });
+    await waitFor(() => expect(showAppConfirm).toHaveBeenCalledTimes(2));
+    expect(draft).toHaveValue('Keep this draft');
+    showAppConfirm.mockResolvedValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to project' }));
+    expect(await screen.findByRole('button', { name: 'Comments' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Add a comment' })).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+test('Learn More protects a pending tag and restores saved tags after cancel', async () => {
+    card.tags = 'River, wetlands';
+    await open();
+    const input = screen.getByLabelText('Tags:');
+    fireEvent.change(input, { target: { value: 'Pending' } });
+    close('button');
+    expect(showAppConfirm).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue('Pending');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag River' }));
+    showAppConfirm.mockResolvedValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('button', { name: 'Edit project in Learn More modal' });
+    expect(screen.getByRole('list', { name: 'Project tags' })).toHaveTextContent('River');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit project in Learn More modal' }));
+    expect(await screen.findByLabelText('Tags:')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Remove tag River' })).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+test('Learn More saves existing and pending tags together, then displays read-only tags', async () => {
+    card.tags = 'River';
+    api.post.mockImplementationOnce((url, body) => {
+        card.tags = body.get('tags');
+        return Promise.resolve({ data: {} });
+    });
+    await open();
+    const input = screen.getByLabelText('Tags:');
+    fireEvent.change(input, { target: { value: 'Ecology' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.change(input, { target: { value: 'Watershed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Edit project in Learn More modal' });
+    expect(api.post.mock.calls[0][1].getAll('tags')).toEqual(['River, Ecology, Watershed']);
+    expect(screen.getByRole('list', { name: 'Project tags' })).toHaveTextContent('Watershed');
+    expect(screen.queryByRole('button', { name: /Remove tag/ })).toBeNull();
+});
+
 test('Learn More uses edited links and saved and new attachments without saving', async () => {
     card.link = 'https://example.invalid/saved';
     card.files = [{ fileid: 15, filename: 'saved.txt' }];

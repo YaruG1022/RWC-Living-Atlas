@@ -41,12 +41,12 @@ class UserManagementTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_list_has_a_stable_shape_and_timestamps(self):
         self.cursor.fetchone.return_value = self.admin
-        self.cursor.fetchall.return_value = [('Member', 'member@example.invalid', False, None, None, 'unknown')]
+        self.cursor.fetchall.return_value = [('Member', 'member@example.invalid', False, None, None, 'unknown', True)]
         response = await self.client.post('/list_database', headers=self.headers)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['users'][0], dict(
             name='Member', email='member@example.invalid', is_admin=False,
-            created_at=None, last_online_at=None, presence_status='unknown',
+            created_at=None, last_online_at=None, presence_status='unknown', is_suspended=True,
         ))
         self.db.release_request_connection.assert_called_once_with(self.connection)
 
@@ -95,6 +95,7 @@ class UserManagementTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post('/edit_user_role', headers=self.headers, json={'email': 'admin@example.invalid', 'is_admin': False})
         self.assertEqual(response.status_code, 409)
         self.assertIn('last admin', response.json()['detail'])
+        self.assertIn('NOT is_suspended', self.cursor.execute.call_args.args[0])
         self.assertFalse(any('UPDATE' in call.args[0] for call in self.cursor.execute.call_args_list))
         self.assertIsNotNone(self.connection.__exit__.call_args.args[0])
 
@@ -103,6 +104,77 @@ class UserManagementTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post('/edit_user_role', headers=self.headers, json={'email': 'admin@example.invalid', 'is_admin': False})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.cursor.execute.call_args.args[1], (False, 'admin@example.invalid'))
+
+    async def test_suspension_revokes_tokens_and_pending_challenges_in_one_transaction(self):
+        self.cursor.fetchone.side_effect = [self.admin, self.admin, (2,)]
+        payload = {'email': 'member@example.invalid', 'is_suspended': True}
+        response = await self.client.post('/set_user_suspension', headers=self.headers, json=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'success': True, 'is_suspended': True})
+        _, lock, recheck, target, update, clear, revoke = self.cursor.execute.call_args_list
+        self.assertIn('SHARE ROW EXCLUSIVE', lock.args[0])
+        self.assertIn('NOT u.Is_Suspended', recheck.args[0])
+        self.assertIn('FOR UPDATE', target.args[0])
+        self.assertEqual(target.args[1], (payload['email'],))
+        self.assertIn('UPDATE Users SET Is_Suspended', update.args[0])
+        self.assertEqual(update.args[1], (True, 2))
+        self.assertIn('UPDATE EmailTwoFactorChallenges', clear.args[0])
+        self.assertEqual(clear.args[1], (2,))
+        self.assertIn('DELETE FROM AccountTokens WHERE UserID', revoke.args[0])
+        self.assertEqual(revoke.args[1], (2,))
+        self.connection.__exit__.assert_called_once_with(None, None, None)
+
+    async def test_resume_changes_only_suspension_and_does_not_create_a_session(self):
+        self.cursor.fetchone.side_effect = [self.admin, self.admin, (2,)]
+        response = await self.client.post('/set_user_suspension', headers=self.headers, json={
+            'email': 'member@example.invalid', 'is_suspended': False,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['is_suspended'])
+        self.assertEqual(self.cursor.execute.call_args.args[1], (False, 2))
+        self.assertFalse(any('INSERT' in call.args[0] for call in self.cursor.execute.call_args_list))
+
+    async def test_suspension_rejects_self_missing_target_and_revoked_admin(self):
+        for rows, status in [
+            ([self.admin, self.admin, (self.admin[0],)], 409),
+            ([self.admin, self.admin, None], 404),
+            ([self.admin, None], 401),
+        ]:
+            self.cursor.fetchone.side_effect = rows
+            response = await self.client.post('/set_user_suspension', headers=self.headers, json={
+                'email': self.admin[1], 'is_suspended': True,
+            })
+            self.assertEqual(response.status_code, status)
+        self.assertFalse(any('UPDATE Users SET' in call.args[0] for call in self.cursor.execute.call_args_list))
+
+    async def test_suspension_requires_an_explicit_boolean(self):
+        response = await self.client.post('/set_user_suspension', headers=self.headers, json={
+            'email': 'member@example.invalid', 'is_suspended': 'false',
+        })
+        self.assertEqual(response.status_code, 422)
+        self.db.get_request_connection.assert_not_called()
+
+    async def test_suspended_login_fails_before_issuing_a_token_or_email_challenge(self):
+        email = 'member@example.invalid'
+        salt = b'test-salt'
+        digest = self.routes.hash_password('test-password', salt)
+        for two_factor in (False, True):
+            self.cursor.fetchone.return_value = (2, 'Member', email, False, salt, digest, two_factor, True)
+            response = await self.client.post('/profileAccount', json={'email': email, 'password': 'wrong'})
+            self.assertEqual(response.status_code, 401)
+            self.assertNotIn('suspended', response.text)
+            response = await self.client.post('/profileAccount', json={'email': email, 'password': 'test-password'})
+            self.assertEqual(response.status_code, 403)
+            self.assertIn('suspended', response.json()['detail'])
+            self.assertNotIn('session_token', response.json())
+        self.assertFalse(any('INSERT' in call.args[0] for call in self.cursor.execute.call_args_list))
+
+    async def test_suspended_accounts_are_excluded_from_pending_login_checks(self):
+        self.cursor.fetchone.return_value = None
+        for path, extra in [('verify', {'code': '123456'}), ('resend', {})]:
+            response = await self.client.post('/profileAccount/' + path, json={'challenge_id': 'x' * 43, **extra})
+            self.assertEqual(response.status_code, 410)
+            self.assertIn('NOT u.Is_Suspended', self.cursor.execute.call_args.args[0])
 
     async def test_invalid_role_payloads_are_rejected(self):
         for payload in [{}, {'email': 'member@example.invalid'}, {'email': 'member@example.invalid', 'is_admin': 'false'}, {'email': 'member@example.invalid', 'is_admin': None}]:
@@ -156,6 +228,7 @@ class UserManagementTests(unittest.IsolatedAsyncioTestCase):
             ('/list_database', {}),
             ('/fetch_signup_requests', {}),
             ('/edit_user_role', {'json': {'email': 'member@example.invalid', 'is_admin': True}}),
+            ('/set_user_suspension', {'json': {'email': 'member@example.invalid', 'is_suspended': True}}),
             ('/delete_user/member@example.invalid', {}),
             ('/deny_request/member@example.invalid', {}),
         )

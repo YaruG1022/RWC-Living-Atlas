@@ -70,11 +70,8 @@ class PostgreSQLContracts(unittest.TestCase):
         cls.addClassCleanup(cls.close_database)
         if database.conn is None:
             raise RuntimeError("Application did not connect to the isolated PostgreSQL service")
+        cls.seed_users([(1, "ci_owner", "ci_owner@example.invalid", False)])
         with database.conn, database.conn.cursor() as cursor:
-            cursor.execute("""
-                INSERT INTO Users (UserID, Username, Email, HashedPassword, Salt)
-                VALUES (1, 'ci_owner', 'ci_owner@example.invalid', 'fixture', %s)
-            """, (b"fixture",))
             cursor.execute("INSERT INTO Categories (CategoryID, CategoryLabel) VALUES (1, 'CI fixture')")
             cursor.execute("""
                 INSERT INTO Cards (CardID, UserID, Title, Latitude, Longitude, CategoryID, is_public)
@@ -130,12 +127,13 @@ class PostgreSQLContracts(unittest.TestCase):
         finally:
             self.request("DELETE", "/arcgis/custom-layers", json={"user_email": "ci_owner@example.invalid", "service_key": "gis-roundtrip"})
 
-    def seed_users(self, users):
+    @classmethod
+    def seed_users(cls, users):
         from sessions import hash_password
 
         salt = b"synthetic-ci-salt"
         hashed = hash_password(FIXTURE_PASSWORD, salt)
-        with self.database.conn, self.database.conn.cursor() as cursor:
+        with cls.database.conn, cls.database.conn.cursor() as cursor:
             cursor.executemany(
                 "INSERT INTO users (userid, username, email, is_admin, hashedpassword, salt) VALUES (%s, %s, %s, %s, %s, %s)",
                 [(*user, hashed, salt) for user in users],
@@ -145,6 +143,99 @@ class PostgreSQLContracts(unittest.TestCase):
         response = self.request("POST", "/profileAccount", json={"email": email, "password": password})
         self.assertEqual(response.status_code, 200)
         return {"Authorization": f"Bearer {response.json()['session_token']}"}
+
+    def test_card_comment_visibility_moderation_and_card_deletion(self):
+        member_email, admin_email = "commenter@example.invalid", "moderator@example.invalid"
+        self.seed_users([(501, "Commenter", member_email, False), (502, "Moderator", admin_email, True)])
+        public, private = "/cards/1/comments", "/cards/2/comments"
+        try:
+            owner = self.sign_in("ci_owner@example.invalid")
+            member = self.sign_in(member_email)
+            admin = self.sign_in(admin_email)
+
+            def post(path, body):
+                response = self.request("POST", path, headers=member, json={"body": body})
+                self.assertEqual(response.status_code, 201, response.text)
+                self.assertEqual(response.json()["username"], "Commenter")
+                return response.json()
+
+            self.assertEqual(self.request("POST", public, json={"body": "Guest"}).status_code, 401)
+            self.assertEqual(self.request("GET", private).status_code, 404)
+            self.assertEqual(self.request("GET", private, headers=member).status_code, 404)
+            self.assertEqual(self.request("POST", private, headers=member, json={"body": "Denied"}).status_code, 404)
+            for moderator in (owner, admin):
+                self.assertTrue(self.request("GET", private, headers=moderator).json()["can_delete"])
+
+            first = post(public, "Question about the river 🌊")
+            second = post(public, "One more question")
+            self.database._ensure_schema()
+            guest_page = self.request("GET", public).json()
+            self.assertEqual(guest_page["comments"], [second, first])
+            self.assertFalse(guest_page["can_post"])
+            page = self.request("GET", public, params={"before_id": second["id"]}, headers=member).json()
+            self.assertEqual(page["comments"], [first])
+            self.assertTrue(page["can_post"])
+            self.assertFalse(page["can_delete"])
+            target = f"{public}/{first['id']}"
+            self.assertEqual(self.request("DELETE", target, headers=member).status_code, 403)
+            self.assertEqual(self.request("DELETE", f"{private}/{first['id']}", headers=owner).status_code, 404)
+            self.assertEqual(self.request("DELETE", target, headers=owner).status_code, 200)
+            self.assertEqual(self.request("DELETE", f"{public}/{second['id']}", headers=admin).status_code, 200)
+            self.assertEqual(self.request("GET", public).json()["comments"], [])
+
+            # Use a separate card so deleting it never affects the shared visibility fixtures.
+            with self.database.conn, self.database.conn.cursor() as cursor:
+                cursor.execute("""
+                    INSERT INTO Cards (CardID, UserID, Title, Latitude, Longitude, CategoryID, is_public)
+                    VALUES (501, 1, 'CI discussion', 46, -117, 1, TRUE)
+                """)
+            post("/cards/501/comments", "Removed with this card")
+            deleted = self.request("DELETE", "/deleteCard", headers=owner, params={
+                "card_id": 501, "title": "CI discussion", "username": "ci_owner",
+            })
+            self.assertEqual(deleted.status_code, 200, deleted.text)
+            with self.database.conn, self.database.conn.cursor() as cursor:
+                cursor.execute("SELECT COUNT(*) FROM card_comments WHERE card_id = 501")
+                self.assertEqual(cursor.fetchone()[0], 0)
+        finally:
+            with self.database.conn, self.database.conn.cursor() as cursor:
+                cursor.execute("DELETE FROM Cards WHERE CardID = 501")
+                cursor.execute("DELETE FROM Users WHERE UserID IN (501, 502)")
+
+    def test_suspension_preserves_comments_and_requires_a_fresh_session(self):
+        admin_email, target_email = "active-admin@example.invalid", "other-admin@example.invalid"
+        self.seed_users([(601, "Active admin", admin_email, True), (602, "Other admin", target_email, True)])
+        path = "/cards/1/comments"
+        try:
+            admin = self.sign_in(admin_email)
+            original = self.sign_in(target_email)
+            second_device = self.sign_in(target_email)
+            message = {"body": "Visible before suspension"}
+            posted = self.request("POST", path, headers=original, json=message)
+            self.assertEqual(posted.status_code, 201)
+            suspend = {"email": target_email, "is_suspended": True}
+            self.assertEqual(self.request("POST", "/set_user_suspension", headers=original, json=suspend).status_code, 409)
+            self.assertEqual(self.request("POST", "/set_user_suspension", headers=admin, json=suspend).status_code, 200)
+            self.assertEqual(self.request("POST", "/edit_user_role", headers=admin, json={
+                "email": admin_email, "is_admin": False,
+            }).status_code, 409)
+            self.assertEqual(self.request("POST", "/profileAccount", json={
+                "email": target_email, "password": FIXTURE_PASSWORD,
+            }).status_code, 403)
+            for device in (original, second_device):
+                self.assertEqual(self.request("POST", path, headers=device, json=message).status_code, 401)
+            self.assertEqual(self.request("GET", path).json()["comments"], [posted.json()])
+            self.assertEqual(self.request("POST", "/set_user_suspension", headers=admin, json={
+                "email": target_email, "is_suspended": False,
+            }).status_code, 200)
+            for device in (original, second_device):
+                self.assertEqual(self.request("POST", path, headers=device, json=message).status_code, 401)
+            fresh = self.sign_in(target_email)
+            self.assertEqual(self.request("POST", path, headers=fresh, json={"body": "Back"}).status_code, 201)
+        finally:
+            with self.database.conn, self.database.conn.cursor() as cursor:
+                cursor.execute("DELETE FROM Users WHERE UserID IN (601, 602)")
+        self.assertEqual(self.request("GET", path).json()["comments"], [])
 
     def test_parallel_role_changes_keep_at_least_one_admin(self):
         admins = ("first-admin@example.invalid", "second-admin@example.invalid")

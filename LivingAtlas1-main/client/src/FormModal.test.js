@@ -111,6 +111,65 @@ test('a private upload sends the boolean value understood by the backend', async
     expect(api.post.mock.calls[0][1].get('is_public')).toBe('false');
 });
 
+test('Enter and commas add tags below the field, and saving includes the unfinished tag once', async () => {
+    render(view(account));
+    fillProject();
+    const input = screen.getByLabelText('Tags (optional):');
+    fireEvent.change(input, { target: { value: ' River ' } });
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+    expect(input).toHaveValue('');
+    const tags = screen.getByRole('list', { name: 'Project tags' });
+    expect(input.compareDocumentPosition(tags) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'Ecology' } });
+    fireEvent.keyDown(input, { key: ',' });
+    fireEvent.input(input, { inputType: 'insertFromPaste', target: { value: 'river, flood plain, Watershed' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+    expect(input).toHaveValue('');
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag Ecology' }));
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: ' forest ' } });
+    expect(api.post).not.toHaveBeenCalled();
+    submit();
+    await waitFor(() => expect(showAppAlert).toHaveBeenCalledWith('Upload Successful'));
+    expect(api.post.mock.calls[0][1].getAll('tags')).toEqual(['River, flood plain, forest']);
+    expect(field('tags')).toHaveValue('');
+    expect(screen.queryByRole('list', { name: 'Project tags' })).toBeNull();
+});
+
+test('composition confirmation does not add a tag, and Cancel resets tags and unfinished input', () => {
+    render(view(account));
+    const input = field('tags');
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: '河流' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    expect(input).toHaveValue('河流');
+    expect(screen.queryByRole('list', { name: 'Project tags' })).toBeNull();
+    fireEvent.change(input, { target: { value: '河流，地图' } });
+    expect(screen.getByRole('button', { name: 'Remove tag 河流' })).toBeInTheDocument();
+    expect(input).toHaveValue('地图');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(input).toHaveValue('');
+    expect(screen.queryByRole('list', { name: 'Project tags' })).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+test('location controls expose the active placement and keyboard-accessible pickers open once', () => {
+    render(view(account));
+    expect(screen.getByRole('button', { name: 'Single Point', pressed: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Polygon Area' }));
+    expect(screen.getByRole('button', { name: 'Polygon Area', pressed: true })).toBeInTheDocument();
+    const imageClick = jest.spyOn(screen.getByLabelText('Project images'), 'click');
+    const fileClick = jest.spyOn(screen.getByLabelText('Project files'), 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Images' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Files' }));
+    expect(imageClick).toHaveBeenCalledTimes(1);
+    expect(fileClick).toHaveBeenCalledTimes(1);
+    expect(api.post).not.toHaveBeenCalled();
+});
+
 test('project creation generates from unsaved links and files without submitting the project', async () => {
     api.post.mockResolvedValue({ data: { description: 'Draft from the survey.' } });
     render(view(account));

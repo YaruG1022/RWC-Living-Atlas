@@ -45,6 +45,10 @@ Windows、Python 3.12.12、Node.js 22.13.1、PostgreSQL 17、Chrome。核对 `LO
 
 临时样本 `ws_8a2ee0b17a` 的 90 次请求均符合预期，单客户端（single client）第 50、95、99 百分位耗时分别为 4.50、16.33、30.89 毫秒，无超时，九张表中无临时数据残留。失败和复测截图保存在本机 `backend/.local-postgres/output/playwright/release-*.png`。远程检查结果见[拉取请求（pull request）#49](https://github.com/YaruG1022/RWC-Living-Atlas/pull/49/checks)。
 
+### 补记迁移准备
+
+上述 18 条为补记前的结果。根据迁移演练记录，在 12 月 16 日增加一条从 Azure 迁往亚马逊云服务（Amazon Web Services，AWS）的准备说明。更新弹窗与历史页共享 12 月 15 日的 10 条及 16 日的 9 条内容。`Changelog.test.js` 已通过，核对了迁移说明只有一条，并明确未迁移线上数据。本次没有合入迁移分支（branch）的实现。
+
 ## 发布范围与回退
 
 仅验证本机预览。未执行线上部署、空数据库初始化任务、负载测试或外部地图验证。默认 Render 地址与 `DATABASE_URL` 优先级保持不变。新表、索引和触发器（triggers）由启动过程安装，未重写已有项目。正式发布前仍需核对目标库的旧数据和建表权限。

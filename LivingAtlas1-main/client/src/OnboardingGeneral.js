@@ -207,13 +207,14 @@ function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
 }
 
-function getTooltipLayout(targetRect, preferredPlacement = 'right') {
-    const width = 340;
-    const height = 210;
+const tooltipEdge = 12;
+
+function getTooltipLayout(targetRect, preferredPlacement, width) {
     const gap = 16;
-    const edge = 12;
+    const edge = tooltipEdge;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const height = Math.min(210, vh - 2 * edge);
 
     if (!targetRect) {
         return {
@@ -352,7 +353,9 @@ function GeneralOnboarding({ isOpen, onClose }) {
 
     if (!isOpen || !activeStep) return null;
 
-    const tooltipLayout = getTooltipLayout(targetRect, activeStep.placement);
+    // Position the tour using the same width the browser will render.
+    const width = Math.min(340, window.innerWidth - 2 * tooltipEdge);
+    const tooltipLayout = getTooltipLayout(targetRect, activeStep.placement, width);
 
     return ReactDOM.createPortal(
         <div className="general-onboarding-overlay" role="dialog" aria-modal="true">
@@ -372,7 +375,7 @@ function GeneralOnboarding({ isOpen, onClose }) {
 
             <div
                 className={`general-onboarding-tooltip placement-${tooltipLayout.placement}`}
-                style={{ top: tooltipLayout.top, left: tooltipLayout.left }}
+                style={{ width, top: tooltipLayout.top, left: tooltipLayout.left }}
             >
                 <div className="general-onboarding-progress">
                     Step {stepIndex + 1} of {steps.length}

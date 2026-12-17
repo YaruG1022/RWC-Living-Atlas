@@ -21,7 +21,7 @@
 
 .general-onboarding-tooltip {
   position: fixed;
-  width: min(340px, calc(100vw - 24px));
+  box-sizing: border-box;
   background: #ffffff;
   border: 1px solid #bfd0e2;
   border-radius: 12px;
@@ -92,6 +92,7 @@
 
 .general-onboarding-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -126,10 +127,4 @@
 .general-onboarding-actions button.primary:hover {
   border-color: #2e6da4;
   background: #2f74b2;
-}
-
-@media screen and (max-width: 767px) {
-  .general-onboarding-tooltip {
-    width: calc(100vw - 24px);
-  }
 }

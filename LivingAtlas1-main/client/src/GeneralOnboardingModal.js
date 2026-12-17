@@ -68,14 +68,14 @@ function GeneralOnboardingModal({ isOpen, onClose, onPlay }) {
                     <ul className="onboarding-feature-list">
                         <li><SidebarIcon icon={faMapLocationDot} /><span><strong>Explore the interactive map</strong>: pan, zoom, and click markers, polygons, and image overlays to discover environmental resources.</span></li>
                         <li><SidebarIcon icon={faSearch} /><span><strong>Find app features</strong>: use the sidebar search to find tools by keyword and open them from the results. Use the search on the map to find places, addresses, or coordinates.</span></li>
-                        <li><SidebarIcon icon={faClone} /><span><strong>Browse projects</strong>: each project is a geographically located resource (e.g., a monitoring station or dataset) with descriptions, images, files, and links. Search, sort, and filter projects by category, tag, or keyword.</span></li>
+                        <li><SidebarIcon icon={faClone} /><span><strong>Browse projects.</strong> Search by keyword, then choose Filter to combine study area, years, topic and data availability. Open a project to explore its methods and results, copy a link, cite it or export its metadata.</span></li>
                         <li><SidebarIcon icon={faEarthAmericas} /><span><strong>Load GIS layers</strong>: browse state ArcGIS services or the six regional Built-in Layers. Use each built-in layer's question-mark button for sources and coverage; filter time-aware ArcGIS layers where supported.</span></li>
                         <li><SidebarIcon icon={faObjectGroup} /><span><strong>Add custom layers</strong>: save ArcGIS layers or upload GIS ZIPs and StreamStats files, then organize them with folders, pinning, and ordering. A library-load error offers Retry without deleting saved layers.</span></li>
                         <li><SidebarIcon icon={faMap} /><span><strong>Switch basemaps</strong>: choose the background map style that best suits your needs.</span></li>
                         <li><SidebarIcon icon={faWater} /><span><strong>Delineate watersheds</strong>: show StreamStats rivers, delineate a basin, then open Save to choose a custom layer or polygon project.</span></li>
-                        <li><SidebarIcon icon={faUser} /><span><strong>Sign in for more</strong>: bookmark (favorite) projects, and if authorized, create and manage your own projects.</span></li>
+                        <li><SidebarIcon icon={faUser} /><span><strong>Sign in for more.</strong> Save searches, bookmark studies and follow public projects for updates. On your own public project, choose Manage team to invite a research editor.</span></li>
                         <li><SidebarIcon icon={faCommentDots} /><span><strong>Ask the AI chatbot</strong>: open RWC Living Atlas Helper from the sidebar to ask about data and app features. Switch between Sidebar and Floating in the chat header. In floating mode, open the helper from its floating handle; the sidebar chatbot button is disabled.</span></li>
-                        <li><SidebarIcon icon={faBell} /><span><strong>See what's new</strong>: open the latest changes and feature announcements.</span></li>
+                        <li><SidebarIcon icon={faBell} /><span><strong>See what's new.</strong> The bell at the bottom of the sidebar opens app updates.</span></li>
                     </ul>
                 </GuideSection>
 
@@ -87,7 +87,9 @@ function GeneralOnboardingModal({ isOpen, onClose, onPlay }) {
                         <li><strong>Contact</strong>: find project contact information.</li>
                         <li><strong>Updates</strong>: browse the full update history.</li>
                         <li><strong>User Manual</strong>: read detailed instructions for the app's tools.</li>
-                        <li>Use <strong>Register</strong> to request access or <strong>Login</strong> to sign in. Refreshing the page restores your signed-in account. Open your avatar menu for Profile, Switch Account, and Logout. You can turn on email two-factor authentication in Profile. Administrators also see Administration.</li>
+                        <li>After signing in, open <strong>Workspace</strong> with the folder icon to find projects, saved searches and invitations. The <strong>top bell</strong> shows your project notifications.</li>
+                        <li>On smaller screens, open your avatar menu for About, Contact, Updates and User Manual.</li>
+                        <li>Use <strong>Register</strong> to request access or <strong>Login</strong> to sign in. Refreshing the page restores your signed-in account. Open your avatar menu for Profile, Switch Account, and Logout. You can turn on email two-factor authentication in Profile. Administrators can suspend or resume accounts under Administration → Manage Users.</li>
                     </ul>
                 </GuideSection>
 

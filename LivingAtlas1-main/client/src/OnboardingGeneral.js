@@ -64,9 +64,21 @@ const STEP_DEFINITIONS = [
         placement: 'bottom',
     },
     {
+        selector: '[data-onboarding-target="workspace-link"]',
+        title: 'My Workspace',
+        description: 'Use the folder to find your projects, favorites, saved searches and recently viewed studies. Open Invitations to review requests to edit research details.',
+        placement: 'bottom',
+    },
+    {
+        selector: '[data-onboarding-target="workspace-inbox"]',
+        title: 'Project Notifications',
+        description: 'The top bell shows project updates, comments and invitations. Select a title to open the project or discussion. Use the sidebar bell for app updates.',
+        placement: 'bottom',
+    },
+    {
         selector: '[data-onboarding-target="navbar-auth-link"].profile-button',
         title: 'Account Area',
-        description: 'Use Profile to update your details and set up email two-factor authentication. Switching accounts or signing out clears this tab’s draft. Administrators can suspend or resume accounts in Administration → Manage Users.',
+        description: 'Use Profile to update your details and set up email two-factor authentication. On smaller screens, this menu also contains Updates and User Manual. Switching accounts or signing out clears this tab’s draft.',
         placement: 'bottom',
     },
     {
@@ -90,7 +102,7 @@ const STEP_DEFINITIONS = [
     {
         selector: '[data-onboarding-target="left-sidebar-cards"]',
         title: 'Projects Panel Button',
-        description: 'Show or hide projects. Search, sort, and filter projects, then select one to explore its details and location. The circular play button in the panel header starts its guided tour.',
+        description: 'Open Projects and choose Filter to combine research topics, study years and locations. Sign in to save a search. Open a project to share its link, cite it or export metadata. The play button starts the panel tour.',
         placement: 'right',
     },
     {
@@ -245,6 +257,15 @@ function getTooltipLayout(targetRect, preferredPlacement = 'right') {
     };
 }
 
+function availableSteps() {
+    return STEP_DEFINITIONS.filter(step => {
+        const target = document.querySelector(step.selector);
+        // Some sidebar panels open only when their step becomes active.
+        // Top bar links, however, may have moved into the avatar menu.
+        return target && (!target.closest('.navbar') || target.getClientRects().length > 0);
+    });
+}
+
 function GeneralOnboarding({ isOpen, onClose }) {
     const [stepIndex, setStepIndex] = useState(0);
     const [targetRect, setTargetRect] = useState(null);
@@ -274,8 +295,7 @@ function GeneralOnboarding({ isOpen, onClose }) {
 
     useEffect(() => {
         if (!isOpen) return;
-        const availableSteps = STEP_DEFINITIONS.filter((step) => document.querySelector(step.selector));
-        setSteps(availableSteps.length > 0 ? availableSteps : STEP_DEFINITIONS);
+        setSteps(availableSteps());
         setStepIndex(0);
         setTargetRect(null);
     }, [isOpen]);
@@ -284,14 +304,21 @@ function GeneralOnboarding({ isOpen, onClose }) {
         if (!isOpen) return;
         updateTargetRect();
         const timer = window.setTimeout(updateTargetRect, 350);
-        window.addEventListener('resize', updateTargetRect);
+        const resize = () => {
+            const next = availableSteps();
+            const index = next.indexOf(activeStep);
+            setSteps(next);
+            setStepIndex(index < 0 ? Math.min(stepIndex, Math.max(next.length - 1, 0)) : index);
+            updateTargetRect();
+        };
+        window.addEventListener('resize', resize);
         window.addEventListener('scroll', updateTargetRect, true);
         return () => {
             window.clearTimeout(timer);
-            window.removeEventListener('resize', updateTargetRect);
+            window.removeEventListener('resize', resize);
             window.removeEventListener('scroll', updateTargetRect, true);
         };
-    }, [isOpen, stepIndex, updateTargetRect]);
+    }, [isOpen, stepIndex, activeStep, updateTargetRect]);
 
     useEffect(() => {
         if (!isOpen) return;

@@ -60,7 +60,7 @@
         },
         {
           "type": "text",
-          "text": " explains the project;"
+          "text": " explains the project."
         },
         {
           "type": "strong",
@@ -73,7 +73,7 @@
         },
         {
           "type": "text",
-          "text": " provides the team's current contact details;"
+          "text": " provides the team's current contact details."
         },
         {
           "type": "strong",
@@ -86,7 +86,7 @@
         },
         {
           "type": "text",
-          "text": " opens release history; and "
+          "text": " opens release history. "
         },
         {
           "type": "strong",
@@ -99,7 +99,7 @@
         },
         {
           "type": "text",
-          "text": "opens this guide. These pages are available without login."
+          "text": " opens this guide. These pages are available without signing in. On smaller screens, signed-in users can find About, Contact, Updates and User Manual in the avatar menu."
         }
       ]
     },

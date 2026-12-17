@@ -312,7 +312,7 @@
       "content": [
         {
           "type": "text",
-          "text": "To temporarily block access, choose Suspend and confirm with Suspend account. This ends active sessions and prevents sign-in while preserving projects, comments and the user's role. You cannot suspend your own account. Choose Resume and confirm with Resume account. The user must sign in again. Previous sessions stay closed. To change permissions, choose "
+          "text": "To temporarily block access, choose Suspend and confirm with Suspend account. This ends active sessions and prevents sign-in while preserving projects, comments and the user's role. The creator’s public projects stay visible. Team members cannot edit research details or respond to invitations during the suspension. Followers can still unfollow. You cannot suspend your own account. Choose Resume and confirm with Resume account. The user must sign in again. Previous sessions stay closed. To change permissions, choose "
         },
         {
           "type": "strong",

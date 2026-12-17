@@ -84,6 +84,7 @@ flowchart TD
 | 创建和编辑卡片 | 标签（tags）支持回车、逗号、移除和保存。位置提示在窄屏可读 | [界面验证（interface verification）](reviews/account-suspension-card-comments/README.md) |
 | 私有项目 | 创建者可读写，其他管理员只读。搜索、地图、个人页、永久链接（permalinks）、图片、文件、留言和关联图层（layers）均检查身份。撤销管理员身份后再次请求应被拒绝 | [第二阶段验证](reviews/project-discovery-phase-two/README.md) |
 | 研究信息与分享 | 研究年份按区间重叠筛选，旧表单保留新字段。直接打开、刷新、改名后链接仍有效，删除后编号不复用。检查引用和导出范围 | [研究字段测试（research field tests）](../LivingAtlas1-main/client/src/projectResearch.test.js) · [筛选测试（filter tests）](../LivingAtlas1-main/client/src/projectFilters.test.js) · [链接测试（link tests）](../LivingAtlas1-main/client/src/ProjectRoute.test.js) |
+| 工作台、关注与协作 | 工作台只显示仍可访问的项目。邀请需本人接受，编辑仅限研究字段，旧内容冲突应被拒绝。核对留言提醒、已读隔离、取消关注和转为私有时撤销协作权限 | [第三阶段验证](reviews/research-workspace-phase-three/README.md) · [三账户检查](../LivingAtlas1-main/backend/scripts/check_workspace.py) |
 | 草稿与发布 | 刷新后可恢复本标签页（tab）的新建草稿，切换账户及退出登录会清除草稿，文件需重新选择 | [创建表单测试（form tests）](../LivingAtlas1-main/client/src/FormModal.drafts.test.js) |
 | 项目查找与预览 | 显示筛选后的数量，区分范围外、零匹配与请求失败。无图卡片使用研究区示意图 | [结果测试（results tests）](../LivingAtlas1-main/client/src/Content2.results.test.js) · [浏览器验证（browser verification）](reviews/project-privacy-phase-one/README.md) |
 | 手册与更新记录 | 复核手册示例和引导，确认 12/15 弹窗和历史页的分组与正文一致，保留 12/12 历史 | [手册验证](reviews/project-discovery-phase-two/README.md) · [两处更新记录测试](../LivingAtlas1-main/client/src/Changelog.test.js) |

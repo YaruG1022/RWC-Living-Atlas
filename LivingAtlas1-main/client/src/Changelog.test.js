@@ -25,6 +25,9 @@ test('dialog and history display the same categorized release with earlier histo
     }
     expect(within(december15).getByText(/15 optional fields/)).toBeInTheDocument();
     expect(within(december16).getByText(/On that project, choose Following/)).toBeInTheDocument();
+    const migration = within(december16).getByRole('heading', { name: 'Azure to AWS Migration Preparation' });
+    expect(migration.nextElementSibling.children).toHaveLength(1);
+    expect(migration.nextElementSibling).toHaveTextContent(/No live data moved/);
     expect(december16.open).toBe(true);
     for (const name of ['My Workspace', 'Project Updates and Notifications', 'Research Collaboration', 'Project Gallery']) {
         expect(within(december16).getByRole('heading', { name })).toBeInTheDocument();
@@ -65,6 +68,8 @@ test('dialog and history display the same categorized release with earlier histo
     unmount();
     appRoot.remove();
     render(<ChangelogHistory />);
+    expect(screen.getAllByRole('heading', { name: 'Azure to AWS Migration Preparation' })).toHaveLength(1);
+    expect(screen.getByText(/No live data moved/)).toBeVisible();
     const historyHeadings = screen.getAllByRole('heading');
     expect(screen.getByText('Update Date: 12/16/2026')).toBeInTheDocument();
     for (const name of currentGroups) {

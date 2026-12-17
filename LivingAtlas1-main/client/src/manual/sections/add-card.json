@@ -168,7 +168,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The form saves one new project draft in this tab. Select Save draft to leave. Return through Add Project and choose Resume draft. If you start from the map, Resume with new location replaces the saved location. Creating the project clears the draft, even if some images still need to upload. Closing the tab, switching accounts, signing out or losing your sign-in also clears it."
+          "text": "The form saves one new project draft in this tab. Select Save draft to leave. Choose Resume draft in My Workspace or reopen Add Project. When the form opens, choose Resume draft to continue. If you start from the map, Resume with new location replaces the saved location. Creating the project clears the draft, even if some images still need to upload. Closing the tab, switching accounts, signing out or losing your sign-in also clears it."
         }
       ]
     },

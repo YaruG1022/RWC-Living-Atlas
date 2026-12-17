@@ -3,7 +3,7 @@
   "id": "navigation",
   "title": "Navigation & Preferences",
   "navigationLabel": "Navigation & Preferences",
-  "summary": "Find pages and panels, share a manual chapter, and understand saved display preferences.",
+  "summary": "Open My Workspace, check notifications and invitations, find panels, share a manual chapter and manage display preferences.",
   "manualPath": "/user-manual?section=navigation",
   "blocks": [
     {
@@ -188,6 +188,78 @@
         {
           "type": "text",
           "text": "."
+        }
+      ]
+    },
+    {
+      "id": "navigation-workspace",
+      "type": "heading",
+      "level": 3,
+      "content": [
+        {
+          "type": "text",
+          "text": "My Workspace"
+        }
+      ]
+    },
+    {
+      "id": "navigation-open-workspace",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sign in and choose the folder icon in the top bar or My Workspace in the account menu. Pick a section on the left or use the menu above the list on a small screen. Search within the selected section or choose Refresh to check for changes."
+        }
+      ]
+    },
+    {
+      "id": "navigation-my-projects",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "My projects lists the studies you created. Select a title to open it. Choose New project to start a study. If you have a draft in this tab, choose Resume draft instead. My layers opens Custom Layers on the map."
+        }
+      ]
+    },
+    {
+      "id": "navigation-library",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Saved projects lists your favorites. Following lists the public projects you subscribe to. Recently viewed keeps your last 12 distinct projects and shows only those you can still open. Under Saved searches, select a search to run it again or choose Remove and confirm to forget it."
+        }
+      ]
+    },
+    {
+      "id": "navigation-collaboration",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Open Invitations to accept or decline requests to edit research details. Accepted projects appear under Collaborations. Open a title there and choose Edit research. You can review your own posts under My comments and select a title to return to its discussion."
+        }
+      ]
+    },
+    {
+      "id": "navigation-notifications",
+      "type": "heading",
+      "level": 3,
+      "content": [
+        {
+          "type": "text",
+          "text": "Notifications"
+        }
+      ]
+    },
+    {
+      "id": "navigation-inbox",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Select the bell in the top bar to see your latest 100 notifications in the app. The badge counts unread items, including older ones. Open a project title to see the project or its discussion. Select Mark as read for one item or Mark all as read to include older notifications. Reading an invitation leaves the decision to you."
         }
       ]
     },

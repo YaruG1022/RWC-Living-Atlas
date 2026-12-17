@@ -24,7 +24,13 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="card-searchbar"]',
         title: 'Search Area',
-        description: 'Try “Yakima temperature” and press Enter. Each word can match a different field. Remove a filter with × or choose Clear all. In View limits results to the map area.',
+        description: 'Try “Yakima temperature” and press Enter. Each word can match a different field. In View limits results to the map area. Remove a filter with × or choose Clear all.',
+        placement: 'left',
+    },
+    {
+        selector: '[data-onboarding-target="card-searchbar"]',
+        title: 'Save a search',
+        description: 'Sign in and apply a search or filter to see Save search beside Clear all. Open the folder in the top bar for My Workspace, then select Saved searches to run it again.',
         placement: 'left',
     },
     {
@@ -50,7 +56,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="onboarding-single-card"]',
         title: 'Learn More Modal',
-        description: 'Choose the title to read the research details or copy a link to this project. Sharing a link keeps the same access rules.',
+        description: 'Choose a title to open the study or copy its link. Sharing a link keeps the same access rules. Sign in to revisit your last 12 projects under Recently viewed in My Workspace.',
         placement: 'left',
         requiresCard: true,
     },

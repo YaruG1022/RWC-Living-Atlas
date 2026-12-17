@@ -143,6 +143,37 @@ const novemberGuiUpdates = [
 // Newest first. Earlier September releases remain in their existing sections.
 export const guiReleases = [
     {
+        date: '12/16/2026',
+        groups: [
+            {
+                title: 'My Workspace',
+                items: [
+                    'Sign in and open Workspace to find your projects, collaborations, saved projects and comments. Resume a draft from this tab or go straight to My layers.',
+                    'Choose Save search in the Projects panel to reuse keywords and filters. Recently viewed shows up to 12 projects you can still open.',
+                ],
+            },
+            {
+                title: 'Project Updates and Notifications',
+                items: [
+                    'Choose Follow on a public project to receive updates in Living Atlas. Open Following to turn new comment notifications on or off, or to unfollow.',
+                    'The bell shows unread activity. Creators receive new comments and team updates. Open a notification to visit the project or discussion, and mark one or all as read.',
+                ],
+            },
+            {
+                title: 'Research Collaboration',
+                items: [
+                    'Creators can open Manage team on a public project and invite an Atlas member by username. Invitations can be accepted or declined in My Workspace.',
+                    'Research editors can change the research fields only. If someone saves a change first, review the latest version before saving again.',
+                    'Making a project private or transferring ownership ends follows, invitations and editor access. Only the creator and administrators can view a private project.',
+                ],
+            },
+            {
+                title: 'Project Gallery',
+                items: ['A subtle border separates each project image from the surrounding panel.'],
+            },
+        ],
+    },
+    {
         date: '12/15/2026',
         groups: [
             {

@@ -106,6 +106,7 @@ function ResearchExample() {
 }
 
 function ProjectFilterExample() {
+  const [savedExample, setSavedExample] = useState('');
   const [categoryValue, onCategoryChange] = useState('');
   const [activeTagFilters, onTagFiltersChange] = useState([]);
   const [favoritesOnly, onFavoritesChange] = useState(false);
@@ -114,10 +115,16 @@ function ProjectFilterExample() {
     categoryValue, onCategoryChange, activeTagFilters, onTagFiltersChange,
     favoritesOnly, onFavoritesChange, researchFilters, onResearchChange, canUseFavorites: true,
   };
+  const chips = activeFilters(controls);
+  const sampleLabel = chips.map(chip => chip.label).join(' · ');
   return (
     <div className="um-isolated-demo" style={{ width: 200, maxWidth: '100%', boxSizing: 'border-box', flexDirection: 'column', alignItems: 'flex-start' }}>
       <FilterDropdown {...controls} />
-      <ProjectFilterChips chips={activeFilters(controls)} />
+      <ProjectFilterChips chips={chips} />
+      {sampleLabel && <button type="button" className="card-toolbar-button"
+        disabled={savedExample === sampleLabel} onClick={() => setSavedExample(sampleLabel)}>
+        {savedExample === sampleLabel ? 'Saved in this example' : 'Save search'}
+      </button>}
     </div>
   );
 }
@@ -244,6 +251,13 @@ function UserManual() {
         <h3><ManualText sectionId="navigation" blockId="navigation-002" onNavigate={navTo} /></h3>
         <p><ManualText sectionId="navigation" blockId="navigation-003" onNavigate={navTo} /></p>
         <p><ManualText sectionId="navigation" blockId="navigation-004" onNavigate={navTo} /></p>
+        <h3><ManualText sectionId="navigation" blockId="navigation-workspace" onNavigate={navTo} /></h3>
+        <p><ManualText sectionId="navigation" blockId="navigation-open-workspace" onNavigate={navTo} /></p>
+        <p><ManualText sectionId="navigation" blockId="navigation-my-projects" onNavigate={navTo} /></p>
+        <p><ManualText sectionId="navigation" blockId="navigation-library" onNavigate={navTo} /></p>
+        <p><ManualText sectionId="navigation" blockId="navigation-collaboration" onNavigate={navTo} /></p>
+        <h3><ManualText sectionId="navigation" blockId="navigation-notifications" onNavigate={navTo} /></h3>
+        <p><ManualText sectionId="navigation" blockId="navigation-inbox" onNavigate={navTo} /></p>
         <h3><ManualText sectionId="navigation" blockId="navigation-005" onNavigate={navTo} /></h3>
         <p><ManualText sectionId="navigation" blockId="navigation-006" onNavigate={navTo} /></p>
         <h3><ManualText sectionId="navigation" blockId="navigation-007" onNavigate={navTo} /></h3>
@@ -897,6 +911,7 @@ function UserManual() {
             <div className="um-feature-info">
               <p className="um-feature-title"><ManualText sectionId="toolbar" blockId="toolbar-018" onNavigate={navTo} /></p>
               <p className="um-feature-desc"><ManualText sectionId="toolbar" blockId="toolbar-019" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="toolbar" blockId="toolbar-saved-search" onNavigate={navTo} /></p>
             </div>
           </div>
 
@@ -1432,6 +1447,12 @@ function UserManual() {
         <p className="um-section-desc"><ManualText sectionId="detail-view" blockId="detail-view-002" onNavigate={navTo} /></p>
         <p className="um-feature-title"><ManualText sectionId="detail-view" blockId="detail-view-sharing" onNavigate={navTo} /></p>
         <p className="um-feature-desc"><ManualText sectionId="detail-view" blockId="detail-view-permalink" onNavigate={navTo} /></p>
+        <p className="um-feature-title"><ManualText sectionId="detail-view" blockId="detail-view-follow-title" onNavigate={navTo} /></p>
+        <p className="um-feature-desc"><ManualText sectionId="detail-view" blockId="detail-view-follow" onNavigate={navTo} /></p>
+        <p className="um-feature-title"><ManualText sectionId="detail-view" blockId="detail-view-team-title" onNavigate={navTo} /></p>
+        <p className="um-feature-desc"><ManualText sectionId="detail-view" blockId="detail-view-invite" onNavigate={navTo} /></p>
+        <p className="um-feature-desc"><ManualText sectionId="detail-view" blockId="detail-view-edit-research" onNavigate={navTo} /></p>
+        <p className="um-feature-desc"><ManualText sectionId="detail-view" blockId="detail-view-research-conflict" onNavigate={navTo} /></p>
 
         {/* Full static mock of the modal shell */}
         <div className="um-modal-demo-wrapper" data-manual-example="detail-view-example-01">
@@ -1470,7 +1491,7 @@ function UserManual() {
                 </div>
                 <h2>Yakima River Basin Watershed Study</h2>
                 <div className="project-actions-row">
-                  {['Copy link', 'Cite', 'Export metadata', 'View on map'].map(label =>
+                  {['Copy link', 'Cite', 'Export metadata', 'View on map', 'Manage team'].map(label =>
                     <button type="button" key={label} disabled>{label}</button>)}
                 </div>
               </div>

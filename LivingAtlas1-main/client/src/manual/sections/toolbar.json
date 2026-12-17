@@ -368,6 +368,16 @@
       ]
     },
     {
+      "id": "toolbar-saved-search",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sign in and apply keywords or filters. Select Save search next to Clear all, then look for Saved to workspace. In My Workspace, open Saved searches and select the entry to see current matches. In View uses your current map area when you run the search again."
+        }
+      ]
+    },
+    {
       "id": "toolbar-020",
       "type": "paragraph",
       "content": [

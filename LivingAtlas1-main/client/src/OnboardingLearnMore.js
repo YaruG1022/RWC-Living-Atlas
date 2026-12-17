@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom';
 import './OnboardingCardPanel.css';
 
 // Steps at this index and beyond require edit mode in Card.js
-export const LEARN_MORE_EDIT_MODE_STEP = 5;
+export const LEARN_MORE_EDIT_MODE_STEP = 6;
 
 const LEARN_MORE_STEPS = [
     {
@@ -12,6 +12,13 @@ const LEARN_MORE_STEPS = [
         description: 'Use Copy link to share this project with people who have access. Cite offers APA and BibTeX. Export metadata saves a JSON file. View on map takes you to the study area.',
         placement: 'bottom',
         scrollTo: '[data-onboarding-target="project-sharing"]',
+    },
+    {
+        selector: '[data-onboarding-target="project-community"]',
+        optional: true,
+        title: 'Follow or collaborate',
+        description: 'Creators use Manage team to invite research editors. Other members can choose Follow for updates and comments. Open My Workspace to review invitations and notifications.',
+        placement: 'bottom',
     },
     {
         selector: '[data-onboarding-target="learn-more-text-area"]',
@@ -58,7 +65,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-text-area"]',
         title: 'Edit Mode - Fields Editing',
-        description: 'Expand Research details to update the study period, methods and data. Press Enter to add a tag. Check Visibility before saving. Only the creator and administrators can view a private project.',
+        description: 'Expand Research details to edit study information. Press Enter to add a tag. Saving as Private cancels follows, invitations and team editing. Only the creator and administrators can view private projects.',
         placement: 'left',
         scrollTo: '[data-onboarding-target="learn-more-text-area"]',
     },
@@ -154,11 +161,17 @@ function getTooltipLayout(targetRect, preferredPlacement = 'left') {
 }
 
 function LearnMoreOnboarding({ isOpen, onClose, isModalOpen, onStepChange, canEdit = true }) {
-    const stepCount = canEdit ? LEARN_MORE_STEPS.length : LEARN_MORE_EDIT_MODE_STEP - 1;
+    // Only include visible controls when the tour opens. Team actions are
+    // absent for guests and private projects, and disappear during editing.
+    const steps = useMemo(() => LEARN_MORE_STEPS.filter((step, index) =>
+        (canEdit || index < LEARN_MORE_EDIT_MODE_STEP - 1) &&
+        (!step.optional || (isOpen && document.querySelector(step.selector)))
+    ), [canEdit, isOpen]);
+    const stepCount = steps.length;
     const [stepIndex, setStepIndex] = useState(0);
     const [targetRect, setTargetRect] = useState(null);
 
-    const activeStep = useMemo(() => LEARN_MORE_STEPS[stepIndex] || LEARN_MORE_STEPS[0], [stepIndex]);
+    const activeStep = steps[stepIndex] || steps[0];
 
     const updateTargetRect = useCallback(() => {
         if (!isOpen) return;
@@ -188,8 +201,9 @@ function LearnMoreOnboarding({ isOpen, onClose, isModalOpen, onStepChange, canEd
     // Notify parent of step changes
     useEffect(() => {
         if (!isOpen) return;
-        onStepChange?.(stepIndex);
-    }, [isOpen, stepIndex, onStepChange]);
+        // Card uses the original step index to enter and leave edit mode.
+        onStepChange?.(LEARN_MORE_STEPS.indexOf(activeStep));
+    }, [isOpen, activeStep, onStepChange]);
 
     useEffect(() => {
         if (!isOpen) return;

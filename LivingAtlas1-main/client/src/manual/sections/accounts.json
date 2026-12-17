@@ -332,7 +332,7 @@
         },
         {
           "type": "text",
-          "text": ". You can browse public projects without signing in. Sign in to create a project, save favorites, pin projects and use your Custom Layers library. You can edit and delete your own projects. Administrators can also manage other people’s public projects. Signing out clears the project draft in this tab."
+          "text": ". You can browse public projects without signing in. Sign in to create projects, save favorites and searches, follow public projects and use your Custom Layers library. My Workspace brings together your projects, comments and invitations. You can edit and delete your own projects. Administrators can also manage other people’s public projects. Signing out clears the project draft in this tab."
         }
       ]
     }

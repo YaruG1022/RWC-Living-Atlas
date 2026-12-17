@@ -24,7 +24,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '.project-draft-notice',
         title: 'Save a draft',
-        description: 'Choose Save draft, then return through Add Project → Resume draft in this tab. Reselect files and images. Closing the tab, switching accounts or signing out clears your draft.',
+        description: 'Choose Save draft. Return through My Workspace or Add Project in this tab and choose Resume draft. Reselect files and images. Closing the tab, switching accounts or signing out clears your draft.',
         placement: 'left',
     },
     {

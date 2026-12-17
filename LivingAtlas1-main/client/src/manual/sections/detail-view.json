@@ -3,7 +3,7 @@
   "id": "detail-view",
   "title": "Project Detail View",
   "navigationLabel": "Project Detail View",
-  "summary": "Share and cite a project, export research details and manage visibility, comments, files and layers.",
+  "summary": "Share, cite and follow projects, invite research editors, and manage visibility, comments, files and layers.",
   "manualPath": "/user-manual?section=detail-view",
   "blocks": [
     {
@@ -58,6 +58,68 @@
         { "type": "break" },
         { "type": "strong", "content": [{ "type": "text", "text": "Export metadata" }] },
         { "type": "text", "text": " saves a JSON file with the project description, research fields, dates and permanent link. Attachments and comments are separate. Check the contents of any exported file before sharing a private study." }
+      ]
+    },
+    {
+      "id": "detail-view-follow-title",
+      "type": "paragraph",
+      "role": "feature-title",
+      "content": [
+        {
+          "type": "text",
+          "text": "Follow a public project"
+        }
+      ]
+    },
+    {
+      "id": "detail-view-follow",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sign in and open another researcher’s public project. Choose Follow to receive updates and new comments in My Workspace. Choose Following and clear New comments to receive project updates only, or choose Unfollow to stop both. Creators automatically receive notifications when others update or comment on their public projects."
+        }
+      ]
+    },
+    {
+      "id": "detail-view-team-title",
+      "type": "paragraph",
+      "role": "feature-title",
+      "content": [
+        {
+          "type": "text",
+          "text": "Work with research editors"
+        }
+      ]
+    },
+    {
+      "id": "detail-view-invite",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "As the creator of a public project, choose Manage team. Enter an active member’s exact Atlas username and choose Invite. Use Withdraw to cancel a pending invitation or Remove to end an editor’s access. Naming someone in Research team alone grants no access."
+        }
+      ]
+    },
+    {
+      "id": "detail-view-edit-research",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "To respond, open Invitations in My Workspace or choose Review invitation on the project. Select Accept or Decline. Accepting lets you use Edit research to change the 15 research fields, including study dates, methods and data availability. Choose Save research when finished. This role grants no control over visibility, files, map locations, team membership or deletion."
+        }
+      ]
+    },
+    {
+      "id": "detail-view-research-conflict",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "If another person updates the project before you save, copy your unsaved changes first. Choose Reload latest and confirm to replace your edits with the current version. Review the changes, reapply your edits and choose Save research."
+        }
       ]
     },
     {
@@ -907,7 +969,7 @@
         },
         {
           "type": "text",
-          "text": " (visible to the creator and administrators). This setting covers the location, images, files, comments and linked layers. External links keep their own permissions. Changing visibility cannot recall a copy someone already downloaded."
+          "text": " (visible to the creator and administrators). This setting covers the location, images, files, comments and linked layers. External links keep their own permissions. Changing visibility cannot recall a copy someone already downloaded. Saving as Private ends all follows, pending invitations and research editing access for collaborators. Making the project public again does not restore them."
         },
         {
           "type": "break"

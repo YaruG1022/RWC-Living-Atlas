@@ -171,6 +171,12 @@ export const guiReleases = [
                 title: 'Project Gallery',
                 items: ['A subtle border separates each project image from the surrounding panel.'],
             },
+            {
+                title: 'Azure to AWS Migration Preparation',
+                items: [
+                    'We prepared Living Atlas and Atlas Helper for a future move from Azure to Amazon Web Services (AWS) managed by Washington State University. We tested copying and verifying project records, images and attachments locally. No live data moved, and you do not need to upload files again.',
+                ],
+            },
         ],
     },
     {

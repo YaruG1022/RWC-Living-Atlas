@@ -45,6 +45,42 @@ test('unknown chapter URLs fall back to the overview and keep navigation usable'
     .toHaveAttribute('href', '/user-manual?section=add-card');
 });
 
+test('the advanced search example changes only sample filters and explains how access and dates work', () => {
+  window.history.replaceState({}, '', '/user-manual?section=toolbar');
+  const read = jest.spyOn(api, 'get');
+  const save = jest.spyOn(api, 'post');
+  render(<UserManual />);
+  expect(screen.getByText(/overlap the selected years/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Years · 2019–2024' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Filter projects' }));
+  expect(screen.getByLabelText('From')).toHaveValue('');
+  expect(screen.getByLabelText('Study area')).toHaveValue('Yakima');
+  fireEvent.change(screen.getByLabelText('Project status'), { target: { value: 'Ongoing' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(screen.getByRole('button', { name: 'Remove Status · Ongoing' })).toBeVisible();
+  fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Projects' }));
+  expect(screen.getByText(/Only the creator and Atlas administrators can view private projects/)).toBeVisible();
+  expect(read).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+});
+
+test('creation guide lets researchers try study years without changing a project or draft', () => {
+  window.history.replaceState({}, '', '/user-manual?section=add-card');
+  const save = jest.spyOn(api, 'post');
+  const draft = jest.spyOn(Storage.prototype, 'setItem');
+  render(<UserManual />);
+  expect(screen.getByText(/limit viewing to yourself and Atlas administrators/)).toBeVisible();
+  expect(screen.getByText(/actual study period/)).toBeVisible();
+  fireEvent.click(screen.getByText('Research details'));
+  expect(screen.getByLabelText('Project status')).toHaveValue('Completed');
+  const startYear = screen.getByLabelText('Start year');
+  expect(startYear).toHaveValue('2019');
+  fireEvent.change(startYear, { target: { value: '2020' } });
+  expect(startYear).toHaveValue('2020');
+  expect(save).not.toHaveBeenCalled();
+  expect(draft).not.toHaveBeenCalledWith('livingAtlasProjectDraft.v1', expect.anything());
+});
+
 test('manual gallery demonstrates slideshow controls with isolated sample state', () => {
   window.history.replaceState({}, '', '/user-manual?section=detail-view');
   render(<UserManual />);

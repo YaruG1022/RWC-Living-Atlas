@@ -29,7 +29,7 @@ beforeEach(() => {
     appRoot=document.createElement('div'); document.body.append(appRoot); Modal.setAppElement(appRoot);
     card={cardID:101,title:'Close fixture',username:'fixture',name:'Fixture',email:'fixture@example.invalid',category:'River',
         latitude:46,longitude:-117,funding:'Original funding',org:'Original organization',is_public:true,images:[],gallery_layout:'multi'};
-    api.get.mockImplementation(url=>Promise.resolve({data:url.startsWith('/cardImages/')?{images:[],galleryLayout:'multi'}:url.startsWith('/allCards')?{data:[card]}:{data:[]}}));
+    api.get.mockImplementation(url=>Promise.resolve({data:url.startsWith('/cardImages/')?{images:[],galleryLayout:'multi'}:url==='/card/101'?card:{data:[]}}));
     api.post.mockResolvedValue({data:{}}); api.put.mockResolvedValue({data:{}}); api.delete.mockResolvedValue({data:{}});
 });
 afterEach(async () => { await act(async () => {}); cleanup(); appRoot.remove(); });
@@ -114,6 +114,42 @@ test('the comments toolbar opens the current card and protects a draft on return
     expect(await screen.findByRole('button', { name: 'Comments' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Add a comment' })).toBeNull();
     expect(api.post).not.toHaveBeenCalled();
+});
+
+test('an administrator can read another person’s private study and its discussion without editing', async () => {
+    card.is_public = false;
+    card.can_edit = false;
+    card.research = { methodology: 'Field surveys', start_year: 2003, end_year: 2006 };
+    localStorage.setItem('isAdmin', 'true');
+    render(<Card formData={card} isLoggedIn forceOpenLearnMoreSignal={101} />, { container: appRoot });
+    expect(await screen.findByText('Field surveys')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit project in Learn More modal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete project' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeVisible();
+    api.get.mockResolvedValueOnce({ data: { comments: [], can_post: false, can_delete: false } });
+    fireEvent.click(screen.getByRole('button', { name: 'Comments' }));
+    expect(await screen.findByText(/Only the creator can manage/)).toBeVisible();
+    expect(screen.queryByText(/Sign in to leave/)).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Add a comment' })).toBeNull();
+});
+
+test('an uncategorized project can save research changes, clear a field and avoid reversed years', async () => {
+    card.category = null;
+    card.research = { methodology: 'Field surveys', start_year: 2003, end_year: 2006 };
+    await open();
+    fireEvent.click(screen.getByText('Research details'));
+    fireEvent.change(screen.getByLabelText('End year'), { target: { value: '2001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/end year must/i)).toBeVisible();
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('End year'), { target: { value: '2010' } });
+    fireEvent.change(screen.getByLabelText('Methodology'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Edit project in Learn More modal' });
+    const body = api.post.mock.calls[0][1];
+    expect(JSON.parse(body.get('research'))).toEqual({ methodology: null, start_year: 2003, end_year: 2010 });
+    expect(body.get('category')).toBe('None');
+    expect(api.get).toHaveBeenCalledWith('/card/101');
 });
 
 test('Learn More protects a pending tag and restores saved tags after cancel', async () => {

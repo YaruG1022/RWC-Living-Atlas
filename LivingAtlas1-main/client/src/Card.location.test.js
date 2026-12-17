@@ -39,7 +39,7 @@ beforeEach(() => {
     showAppAlert.mockReset().mockResolvedValue(true); showAppConfirm.mockReset().mockResolvedValue(true);
     card={cardID:101,title:'Location fixture',username:'fixture',name:'Fixture',email:'fixture@example.invalid',category:'River',latitude:46,longitude:-117,
         location_type:'point',polygon_vertices:vertices,images:[],thumbnail_link:'/old-overlay.png'};
-    api.get.mockImplementation(url=>Promise.resolve({data:url.startsWith('/cardImages/')?{images:[]}:url.startsWith('/allCards')?{data:[card]}:{data:[]}}));
+    api.get.mockImplementation(url=>Promise.resolve({data:url.startsWith('/cardImages/')?{images:[]}:url==='/card/101'?card:{data:[]}}));
     api.post.mockImplementation((url, body)=>{
         if(url==='/uploadForm') card={...card,location_type:body.get('location_type'),latitude:Number(body.get('latitude')),longitude:Number(body.get('longitude'))};
         return Promise.resolve({data:{}});

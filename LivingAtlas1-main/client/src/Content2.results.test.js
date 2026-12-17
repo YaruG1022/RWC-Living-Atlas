@@ -16,7 +16,7 @@ const other = { cardID: 2, title: 'Water quality', latitude: 49, longitude: -117
 const response = (...cards) => ({ data: { data: cards } });
 const button = name => screen.getByRole('button', { name });
 const search = title => {
-    const input = screen.getByRole('textbox', { name: 'Search project titles' });
+    const input = screen.getByRole('textbox', { name: 'Search projects, researchers, topics' });
     fireEvent.change(input, { target: { value: title } });
     fireEvent.keyDown(input, { key: 'Enter' });
 };
@@ -112,4 +112,118 @@ test('counts favorites after all other filters and clears them together', async 
     expect(screen.queryByText('Water sites')).toBeNull();
     fireEvent.click(button('Clear all'));
     expect(await screen.findByText('2 total')).toBeInTheDocument();
+});
+
+const monitoring = {
+    ...nearby, org: 'Watershed Center', name: 'R. Jones',
+    research: {
+        start_year: 2017, end_year: 2019, status: 'Completed', data_availability: 'Open data',
+        principal_investigator: 'Sam Lee', team: 'Chen', study_area: 'Yakima River',
+        questions: 'How are salmon affected?', variables: 'Temperature', methodology: 'Field survey',
+    },
+};
+const setField = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+test('applies a pending keyword and all research fields together, then removes individual criteria', async () => {
+    api.get.mockResolvedValue(response(monitoring, other));
+    render(<Harness />);
+    expect(await screen.findByText('2 total')).toBeInTheDocument();
+    setField('Search projects, researchers, topics', 'temperature Yakima');
+    fireEvent.click(button('Filter projects'));
+    setField('Research topic', '  SALMON temperature  ');
+    setField('Study area', 'Yakima');
+    setField('Researcher', 'jones Lee Chen');
+    setField('Organization', 'center');
+    setField('Methodology', 'field');
+    setField('From', '2019');
+    setField('To', '2024');
+    setField('Project status', 'Completed');
+    setField('Data availability', 'Open data');
+    setField('Category', 'River');
+    fireEvent.change(screen.getByPlaceholderText('Enter tag...'), { target: { value: 'Water, WATER' } });
+    fireEvent.click(button('Apply'));
+    expect(await screen.findByText('1 match')).toBeInTheDocument();
+    expect(screen.queryByText(other.title)).toBeNull();
+    expect(api.get).toHaveBeenLastCalledWith('/searchBar', expect.objectContaining({
+        params: { titleSearch: 'temperature Yakima', categoryString: 'River', tagString: 'Water' }
+    }));
+    expect(button('Filter projects')).toHaveTextContent('10');
+    fireEvent.click(button('Remove Years · 2019–2024'));
+    expect(screen.queryByText('Years · 2019–2024')).toBeNull();
+    expect(button('Filter projects')).toHaveTextContent('9');
+    expect(button('Remove Research topic · SALMON temperature')).toBeInTheDocument();
+    fireEvent.click(button('Remove Tag · Water'));
+    expect(await screen.findByText('1 match')).toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith('/searchBar', expect.objectContaining({
+        params: { titleSearch: 'temperature Yakima', categoryString: 'River' }
+    }));
+    fireEvent.click(button('Filter projects'));
+    expect(screen.getByLabelText('From')).toHaveValue('');
+    expect(screen.getByLabelText('To')).toHaveValue('');
+    expect(screen.getByLabelText('Study area')).toHaveValue('Yakima');
+    fireEvent.click(button('Clear'));
+    expect(await screen.findByText('2 matches')).toBeInTheDocument();
+    fireEvent.click(button('Remove “temperature Yakima”'));
+    expect(await screen.findByText('2 total')).toBeInTheDocument();
+});
+
+test('year errors prevent applying filters and focus the field, Escape discards all pending edits', async () => {
+    api.get.mockResolvedValue(response(monitoring));
+    render(<Harness />);
+    expect(await screen.findByText('1 total')).toBeInTheDocument();
+    fireEvent.click(button('Filter projects'));
+    setField('Study area', 'missing');
+    setField('From', '20a0');
+    fireEvent.click(button('Apply'));
+    expect(screen.getByRole('alert')).toHaveTextContent('four-digit');
+    expect(screen.getByLabelText('From')).toHaveFocus();
+    setField('From', '2020');
+    setField('To', '2019');
+    fireEvent.click(button('Apply'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/later than the start year/);
+    expect(screen.getByLabelText('To')).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText('To'), { key: 'Escape' });
+    expect(screen.getByText('1 total')).toBeInTheDocument();
+    fireEvent.click(button('Filter projects'));
+    expect(screen.getByLabelText('Study area')).toHaveValue('');
+    expect(screen.getByLabelText('From')).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.get).toHaveBeenCalledTimes(1);
+});
+
+test('combines advanced filters, map extent and favorites without a second project request', async () => {
+    const distantStudy = { ...other, research: { status: 'Planned' } };
+    api.get.mockImplementation(url => Promise.resolve(url === '/getBookmarkedCards'
+        ? { data: { bookmarkedCards: [distantStudy] } } : response(monitoring, distantStudy)));
+    render(<Harness isLoggedIn email="member@example.invalid" />);
+    expect(await screen.findByText('2 total')).toBeInTheDocument();
+    fireEvent.click(button('All Projects'));
+    fireEvent.click(button('Filter projects'));
+    setField('Project status', 'Completed');
+    fireEvent.click(screen.getByRole('checkbox', { name: /favorited projects/i }));
+    fireEvent.click(button('Apply'));
+    expect(screen.getByText('No matching projects')).toBeInTheDocument();
+    fireEvent.click(button('Remove Status · Completed'));
+    expect(screen.getByText('No projects in this area')).toBeInTheDocument();
+    fireEvent.click(button('Remove In view'));
+    expect(screen.getByText('1 match')).toBeInTheDocument();
+    fireEvent.click(button('Remove Favorites'));
+    expect(screen.getByText('2 total')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledTimes(2);
+});
+
+test('list summaries and map requests open the project by ID even when a filter hides the map project', async () => {
+    const openProject = jest.fn();
+    api.get.mockResolvedValue(response(monitoring, other));
+    render(<Harness initialCardViewMode="list" onOpenProject={openProject} />);
+    expect(await screen.findByText('2017–2019 · Completed · Watershed Center')).toBeInTheDocument();
+    fireEvent.click(button(/^Water sites/));
+    expect(openProject).toHaveBeenCalledWith(monitoring.cardID);
+    fireEvent.click(button('Filter projects'));
+    setField('Study area', 'Yakima');
+    fireEvent.click(button('Apply'));
+    expect(screen.getByText('1 match')).toBeInTheDocument();
+    fireEvent(window, new CustomEvent('atlas:open-card-learn-more', { detail: { cardID: other.cardID, editLocation: true } }));
+    expect(openProject).toHaveBeenLastCalledWith(other.cardID, true);
+    expect(screen.getByText('1 match')).toBeInTheDocument();
 });

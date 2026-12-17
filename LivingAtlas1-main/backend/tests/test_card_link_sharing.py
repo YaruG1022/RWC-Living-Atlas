@@ -107,6 +107,8 @@ class CardLinkSharingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('preference.user_id=viewer.UserID',sql)
         self.assertNotIn('l.is_visible',sql)
         self.assertIn('COALESCE(preference.is_visible,FALSE)',sql)
+        self.assertIn('OR viewer.Is_Admin',sql)
+        self.assertIn('COALESCE(card.is_public,TRUE) AND COALESCE(viewer.Is_Admin,FALSE)',sql)
 
     async def test_admin_link_retains_the_selected_source_asset_identity(self):
         self.sign_in(3, 'admin@example.invalid', True)
@@ -116,7 +118,10 @@ class CardLinkSharingTests(unittest.IsolatedAsyncioTestCase):
             'state_code':'','folder_name':'Root','requester_email':'admin@example.invalid',
         })
         self.assertEqual(response.status_code,200)
-        self.assertEqual(self.cursor.execute.call_args.args[1][-1],42)
+        insert, updated = self.cursor.execute.call_args_list[-2:]
+        self.assertEqual(insert.args[1][-1],42)
+        self.assertIn('updated_at = statement_timestamp()',updated.args[0])
+        self.assertEqual(updated.args[1], (101,))
 
     async def test_legacy_bulk_toggle_writes_viewer_preferences_without_shared_updates(self):
         self.sign_in(1, 'owner@example.invalid')

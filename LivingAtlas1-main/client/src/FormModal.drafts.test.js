@@ -53,6 +53,11 @@ test('Save draft never publishes and restores privacy, contacts, rich text, link
     change(/Author Name/, 'Author');
     change(/Contact Email/, 'contact@example.invalid');
     change(/Title/, 'Oxygen levels');
+    fireEvent.click(screen.getByText('Research details'));
+    change('Start year', '2019');
+    change('Project status', 'Ongoing');
+    change('Methodology', '  Monthly surveys  ');
+    change('Data availability', 'Open data');
     change('Description', '<p>Water <em>quality</em></p>');
     change('Link address 1', 'https://example.invalid/data');
     change('Tags (optional):', 'sampling, field');
@@ -69,20 +74,58 @@ test('Save draft never publishes and restores privacy, contacts, rich text, link
     expect(screen.getByText('Oxygen levels')).toBeVisible();
     fireEvent.click(button('Resume draft'));
     expect(screen.getByLabelText('Visibility:')).toHaveValue('false');
+    expect(screen.getByLabelText('Visibility:')).toHaveAccessibleDescription(/you and administrators/);
+    expect(screen.getByText('4 fields added')).toBeVisible();
+    fireEvent.click(screen.getByText('Research details'));
+    expect(screen.getByLabelText('Methodology')).toHaveValue('  Monthly surveys  ');
     expect(screen.getByLabelText(/Contact Email/)).toHaveValue('contact@example.invalid');
     expect(screen.getByLabelText('Description')).toHaveValue('<p>Water <em>quality</em></p>');
     expect(screen.getByLabelText('Tags (optional):')).toHaveValue('field');
     expect(screen.getByLabelText('Link address 1')).toHaveValue('https://example.invalid/data');
     expect(screen.getByText('2 points added')).toBeVisible();
-    fireEvent.click(button('Only visible to you'));
+    fireEvent.click(button('Visible to you and administrators'));
     expect(screen.getByLabelText('Visibility:')).toHaveFocus();
     fireEvent.click(button('Submit'));
     await waitFor(() => expect(showAppAlert).toHaveBeenCalledWith('Upload Successful'));
     const data = api.post.mock.calls[0][1];
     expect(data.get('is_public')).toBe('false');
     expect(data.get('tags')).toBe('sampling, field');
+    expect(JSON.parse(data.get('research'))).toEqual({
+        start_year: 2019, status: 'Ongoing', methodology: 'Monthly surveys', data_availability: 'Open data',
+    });
     expect(JSON.parse(data.get('multipoint_coordinates'))).toHaveLength(2);
     expect(readProjectDraft(email)).toBeNull();
+});
+
+test('research alone creates a draft and unfinished years survive reload without publishing', () => {
+    const { unmount } = render(form());
+    fireEvent.click(screen.getByText('Research details'));
+    change('Start year', '20');
+    expect(button('Save draft')).toBeEnabled();
+    expect(readProjectDraft(another)).toBeNull();
+    unmount();
+    render(form());
+    fireEvent.click(button('Resume draft'));
+    fireEvent.click(screen.getByText('Research details'));
+    expect(screen.getByLabelText('Start year')).toHaveValue('20');
+    change('Start year', '');
+    expect(readProjectDraft(email)).toBeNull();
+    expect(button('Save draft')).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+test('older drafts without research fields can be resumed', () => {
+    const { unmount } = render(form());
+    change(/Title/, 'Earlier study');
+    unmount();
+    const draft = readProjectDraft(email);
+    delete draft.research;
+    sessionStorage.setItem('livingAtlasProjectDraft.v1', JSON.stringify(draft));
+    render(form());
+    fireEvent.click(button('Resume draft'));
+    expect(screen.getByLabelText(/Title/)).toHaveValue('Earlier study');
+    fireEvent.click(screen.getByText('Research details'));
+    expect(screen.getByLabelText('Start year')).toHaveValue('');
 });
 
 test('a refresh restores the last edit, without exposing it to another account or after sign-out', () => {

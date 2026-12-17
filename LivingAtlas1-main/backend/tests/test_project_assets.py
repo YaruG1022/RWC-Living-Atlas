@@ -76,7 +76,21 @@ class ProjectAssetTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("is_public", sql)
                 self.assertIn("UserID", sql)
                 self.assertIn(None, params.values() if isinstance(params, dict) else params)
+                self.assertFalse(params["viewer_admin"])
+                self.assertIn("OR %(viewer_admin)s", sql)
             read.assert_not_called()
+
+    async def test_admin_media_reads_use_the_current_account(self):
+        for path in ("/uploads/local_test/images/card_images/example.webp",
+                     "/imageUrlProxy?url=/uploads/local_test/images/card_images/example.webp",
+                     "/cardImageProxy/2", "/cardImages/2", "/downloadFile?fileID=2"):
+            self.cursor.fetchone.side_effect = [self.admin, None]
+            result = await self.client.get(path, headers=self.headers)
+            self.assertEqual(result.status_code, 404, path)
+            sql, params = self.cursor.execute.call_args.args
+            self.assertIn("OR %(viewer_admin)s", sql)
+            self.assertTrue(params["viewer_admin"])
+            self.assertEqual(params["viewer_id"], 17)
 
     def test_private_cloud_upload_requires_verified_private_container(self):
         store = self.images.azure_storage

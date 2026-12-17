@@ -123,6 +123,34 @@ test('a private upload sends the boolean value understood by the backend', async
     submit();
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
     expect(api.post.mock.calls[0][1].get('is_public')).toBe('false');
+    expect(api.post.mock.calls[0][1].has('research')).toBe(false);
+});
+
+test('invalid research reopens its section and focuses the issue before posting', async () => {
+    render(view(account));
+    fillProject();
+    const toggle = () => fireEvent.click(screen.getByText('Research details'));
+    const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    toggle();
+    change('Start year', '2020');
+    change('End year', '2019');
+    change(/Digital object identifier/, 'https://example.org/article');
+    toggle();
+    submit();
+    expect(screen.getByLabelText('End year')).toBeVisible();
+    expect(screen.getByLabelText('End year')).toHaveFocus();
+    expect(screen.getByLabelText('End year')).toHaveAccessibleDescription(/same as or later/);
+    change('End year', '2024');
+    submit();
+    expect(screen.getByLabelText('End year')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText(/Digital object identifier/)).toHaveFocus();
+    expect(api.post).not.toHaveBeenCalled();
+    change(/Digital object identifier/, '10.1234/test');
+    submit();
+    await waitFor(() => expect(showAppAlert).toHaveBeenCalledWith('Upload Successful'));
+    expect(JSON.parse(api.post.mock.calls[0][1].get('research'))).toEqual({
+        start_year: 2020, end_year: 2024, doi: '10.1234/test',
+    });
 });
 
 test('Enter and commas add tags below the field, and saving includes the unfinished tag once', async () => {

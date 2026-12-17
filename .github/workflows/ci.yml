@@ -73,6 +73,7 @@ jobs:
           tests.test_card_comments
           tests.test_project_reads
           tests.test_project_research
+          tests.test_workspace
           tests.test_project_assets
           tests.test_bookmarks
           tests.test_profile_writes

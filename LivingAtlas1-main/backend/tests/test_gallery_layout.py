@@ -157,6 +157,17 @@ class GalleryContractTests(unittest.TestCase):
         self.request_conn.rollback.assert_called_once()
         self.assertFalse(any('UPDATE Cards' in call.args[0] for call in self.request_cur.execute.call_args_list))
 
+    def test_owner_edit_does_not_silently_overwrite_collaborator_research(self):
+        for raw, code in (('{}', 409), ('invalid', 422), ('[]', 422)):
+            with self.assertRaises(self.cards.HTTPException) as error:
+                self.form(update=True, original_research=raw, research='{"team":"Revised"}')
+            self.assertEqual(error.exception.status_code, code)
+            self.assertFalse(any('UPDATE Cards' in call.args[0] for call in self.request_cur.execute.call_args_list))
+
+        self.form(update=True, original_research=json.dumps(self.saved[-1]), research='{"team":"Revised"}')
+        write = next(call.args for call in self.request_cur.execute.call_args_list if 'UPDATE Cards' in call.args[0])
+        self.assertEqual(json.loads(write[1][-5]), {'start_year': 2001, 'team': 'Revised'})
+
     def test_missing_account_explains_recovery_without_writing_a_card(self):
         self.request_cur.fetchone.return_value = None
         with self.assertRaises(self.cards.HTTPException) as error:

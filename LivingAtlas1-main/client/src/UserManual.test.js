@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import UserManual from './UserManual';
+import LearnMoreOnboarding, { LEARN_MORE_EDIT_MODE_STEP } from './OnboardingLearnMore';
 import Modal from 'react-modal';
 import api from './api';
 
@@ -45,12 +46,56 @@ test('unknown chapter URLs fall back to the overview and keep navigation usable'
     .toHaveAttribute('href', '/user-manual?section=add-card');
 });
 
+test('the project tour offers collaboration guidance only when its controls are present', () => {
+  const props = { isOpen: true, isModalOpen: true, canEdit: false };
+  const { rerender } = render(<LearnMoreOnboarding {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { name: 'Text and Data Area' })).toBeVisible();
+  rerender(<LearnMoreOnboarding {...props} isOpen={false} />);
+  render(<button data-onboarding-target="project-community">Follow</button>);
+  screen.getByRole('button', { name: 'Follow' }).scrollIntoView = jest.fn();
+  rerender(<LearnMoreOnboarding {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { name: 'Follow or collaborate' })).toBeVisible();
+  for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('button', { name: 'Finish' })).toBeEnabled();
+});
+
+test('skipping the team step on a private project keeps the edit preview in sync', () => {
+  const step = jest.fn();
+  render(<LearnMoreOnboarding isOpen isModalOpen canEdit onStepChange={step} />);
+  for (let i = 0; i < 4; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { name: 'Edit Mode - Enter' })).toBeVisible();
+  expect(step).toHaveBeenLastCalledWith(LEARN_MORE_EDIT_MODE_STEP - 1);
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(step).toHaveBeenLastCalledWith(LEARN_MORE_EDIT_MODE_STEP);
+  fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+  expect(step).toHaveBeenLastCalledWith(LEARN_MORE_EDIT_MODE_STEP - 1);
+});
+
+test('workspace and project guides explain activity, research access and visibility changes', () => {
+  window.history.replaceState({}, '', '/user-manual?section=navigation');
+  render(<UserManual />);
+  expect(screen.getByRole('heading', { name: 'My Workspace' })).toBeVisible();
+  expect(screen.getByText(/last 12 distinct projects/)).toBeVisible();
+  expect(screen.getByText(/100 notifications/)).toBeVisible();
+  fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Project Detail View' }));
+  expect(screen.getByText(/choose Unfollow/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Manage team' })).toBeDisabled();
+  expect(screen.getByText(/15 research fields/)).toBeVisible();
+  expect(screen.getByText(/Reload latest/)).toBeVisible();
+  expect(screen.getByText(/Saving as Private ends all follows/)).toBeVisible();
+});
+
 test('the advanced search example changes only sample filters and explains how access and dates work', () => {
   window.history.replaceState({}, '', '/user-manual?section=toolbar');
   const read = jest.spyOn(api, 'get');
   const save = jest.spyOn(api, 'post');
   render(<UserManual />);
   expect(screen.getByText(/overlap the selected years/)).toBeVisible();
+  expect(screen.getByText(/In View uses your current map area/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Save search' }));
+  expect(screen.getByRole('button', { name: 'Saved in this example' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Remove Years · 2019–2024' }));
   fireEvent.click(screen.getByRole('button', { name: 'Filter projects' }));
   expect(screen.getByLabelText('From')).toHaveValue('');
@@ -71,6 +116,7 @@ test('creation guide lets researchers try study years without changing a project
   render(<UserManual />);
   expect(screen.getByText(/limit viewing to yourself and Atlas administrators/)).toBeVisible();
   expect(screen.getByText(/actual study period/)).toBeVisible();
+  expect(screen.getByText(/Choose Resume draft in My Workspace/)).toBeVisible();
   fireEvent.click(screen.getByText('Research details'));
   expect(screen.getByLabelText('Project status')).toHaveValue('Completed');
   const startYear = screen.getByLabelText('Start year');
@@ -100,7 +146,9 @@ test('manual framing can be canceled or applied to one sample without saving rea
   const view = render(<UserManual />, { container: root });
   try {
     const adjust = screen.getByRole('button', { name: 'Adjust framing for image 1' });
-    const image = adjust.closest('.lm-gallery-cell').querySelector('img');
+    const gallery = screen.getAllByRole('region', { name: 'Project image gallery' })
+      .find(area => within(area).queryByRole('combobox', { name: 'Image layout' }));
+    const image = within(gallery).getByRole('img', { name: 'Project image 1' });
     fireEvent.click(adjust);
     let dialog = within(screen.getByRole('dialog', { name: 'Adjust image framing' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Show full image' }));
@@ -111,7 +159,7 @@ test('manual framing can be canceled or applied to one sample without saving rea
     fireEvent.click(dialog.getByRole('button', { name: 'Show full image' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Use framing' }));
     expect(image).toHaveStyle({ objectFit: 'contain' });
-    expect(screen.getByRole('button', { name: 'Adjust framing for image 2' }).closest('.lm-gallery-cell').querySelector('img'))
+    expect(within(gallery).getByRole('img', { name: 'Project image 2' }))
       .toHaveStyle({ objectFit: 'cover' });
     expect(save).not.toHaveBeenCalled();
   } finally {

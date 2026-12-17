@@ -10,6 +10,9 @@ import SortDropdown from './SortDropdown';
 import CardPanelOnboarding from './OnboardingCardPanel';
 import useProjectResults from './useProjectResults';
 import { projectInView } from './projectInView';
+import { researchMatcher } from './projectFilters';
+import ProjectFilterChips, { activeFilters } from './ProjectFilterChips';
+import { formatResearchPeriod } from './projectResearch';
 import { parseTags } from './CardTags';
 import { curLocationCoordinates, searchLocationCoordinates } from './Content1.js';
 import api from './api.js';
@@ -18,7 +21,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faAngleDoubleLeft, faAngleDoubleRight, faHeart, faSearch, faTimes, faPlus, faMapMarkerAlt, faList, faGrip, faRightLeft, faThumbtack, faEllipsisV, faQuestion, faPlay } from '@fortawesome/free-solid-svg-icons';
 
 function Content2(props) {
-    const { setCardPanelWidth, cardPanelSide, setCardPanelSide, onCardListViewChange } = props;
+    const { setCardPanelWidth, cardPanelSide, setCardPanelSide, onCardListViewChange, onOpenProject } = props;
     const isOnLeft = cardPanelSide === 'left';
     const bothOnLeft = isOnLeft && !props.isCollapsed && props.isUploadPanelOpen;
     const [isModalOpen, setIsModalOpen] = useState(false); // State to control modal visibility
@@ -202,7 +205,8 @@ function Content2(props) {
     const activeTagFilters = useMemo(() => parseTags(props.filterCondition), [props.filterCondition]);
     const [sortMode, setSortMode] = useState((props.sortCondition || '').split(',')[0] || '');
     const [showOnlyInView, setShowOnlyInView] = useState(false);
-    const [learnMoreRequest, setLearnMoreRequest] = useState(null);
+    const [researchFilters, setResearchFilters] = useState({});
+    const matchesResearch = useMemo(() => researchMatcher(researchFilters), [researchFilters]);
     const { cards, failed, loading, reload } = useProjectResults(viewer, props);
     const PINNED_CARDS_STORAGE_KEY = 'pinned_card_ids';
     const [pinnedCardIDs, setPinnedCardIDs] = useState(() => {
@@ -251,9 +255,9 @@ function Content2(props) {
 
     const handleCardSearch = () => {
         props.setSearchTriggerSource?.('container-panel');
-        const title = cardSearchKeyword.trim();
-        setCardSearchKeyword(title);
-        props.setSearchCondition?.(title);
+        const query = cardSearchKeyword.trim();
+        setCardSearchKeyword(query);
+        props.setSearchCondition?.(query);
         reload();
     };
 
@@ -267,6 +271,7 @@ function Content2(props) {
         handleCardSearchClear();
         props.setCategoryConditionCondition?.('');
         props.setFilterCondition?.('');
+        setResearchFilters({});
         setShowOnlyInView(false);
         setShowFavoritesOnly(false);
     };
@@ -311,7 +316,7 @@ function Content2(props) {
     const [bookmarkRetry, setBookmarkRetry] = useState(0);
     useEffect(() => {
         if (activeViewer.current !== viewer) {
-            setLearnMoreRequest(null);
+            setResearchFilters({});
             setOpenMenuCardID(null);
             setShowFavoritesOnly(false);
         }
@@ -394,25 +399,28 @@ function Content2(props) {
         }
     }, [onCardClick]);
 
-    useEffect(() => {
-        if (loading || !searchTriggerSource) return;
-        if (searchTriggerSource === 'sidebar-mini' && sidebarSearchRequestId > lastHandledSidebarSearchRequestRef.current) {
-            const first = cards.find(card => card.latitude != null && card.longitude != null);
-            if (first) handleCardClick(first);
-            lastHandledSidebarSearchRequestRef.current = sidebarSearchRequestId;
-        }
-        setSearchTriggerSource?.('');
-    }, [loading, cards, searchTriggerSource, sidebarSearchRequestId, handleCardClick, setSearchTriggerSource]);
-
-    const hasFilters = Boolean(props.searchCondition || props.CategoryCondition || activeTagFilters.length || showFavoritesOnly);
-    const hasCriteria = hasFilters || showOnlyInView;
+    const filterControls = {
+        researchFilters, onResearchChange: setResearchFilters,
+        favoritesOnly: showFavoritesOnly, onFavoritesChange: handleFavoritesChange,
+        canUseFavorites: props.isLoggedIn,
+        categoryValue: props.CategoryCondition || '',
+        onCategoryChange: category => props.setCategoryConditionCondition?.(category),
+        activeTagFilters, onTagFiltersChange: tags => props.setFilterCondition?.(tags.join(',')),
+    };
+    const chips = [
+        props.searchCondition && { key: 'search', label: '“' + props.searchCondition + '”', remove: handleCardSearchClear },
+        ...activeFilters(filterControls),
+        showOnlyInView && { key: 'scope', label: 'In view', remove: toggleViewScope },
+    ].filter(Boolean);
+    const hasCriteria = chips.length > 0;
     const matches = useMemo(() => cards.filter(card => {
         if (props.CategoryCondition && card.category?.toLowerCase() !== props.CategoryCondition.toLowerCase()) return false;
         if (showFavoritesOnly && !bookmarkedCardIDs.has(card.cardID)) return false;
+        if (!matchesResearch(card)) return false;
         if (!activeTagFilters.length) return true;
         const tags = parseTags(card.tags).map(tag => tag.toLowerCase());
         return activeTagFilters.every(tag => tags.includes(tag.toLowerCase()));
-    }), [cards, activeTagFilters, props.CategoryCondition, showFavoritesOnly, bookmarkedCardIDs]);
+    }), [cards, activeTagFilters, props.CategoryCondition, showFavoritesOnly, bookmarkedCardIDs, matchesResearch]);
     const displayedCards = useMemo(() => showOnlyInView
         ? matches.filter(card => projectInView(card, props.boundCondition)) : matches,
     [matches, showOnlyInView, props.boundCondition]);
@@ -421,11 +429,21 @@ function Content2(props) {
     const resultCount = displayedCards.length;
     const outsideView = showOnlyInView && matches.length > 0 && !resultCount;
     const onlyFavorites = showFavoritesOnly && !bookmarkedCardIDs.size;
-    const scopeSubtitle = showOnlyInView ? 'in view' : hasFilters ? (resultCount === 1 ? 'match' : 'matches') : 'total';
+    const scopeSubtitle = showOnlyInView ? 'in view' : hasCriteria ? (resultCount === 1 ? 'match' : 'matches') : 'total';
     const scopeButtonLabel = showOnlyInView ? 'In View' : 'All Projects';
     const scopeButtonTitle = showOnlyInView
         ? 'Showing projects in the current map area. Search everywhere instead.'
         : 'Showing projects everywhere. Limit results to the current map area.';
+
+    useEffect(() => {
+        if (loadingProjects || !searchTriggerSource) return;
+        if (searchTriggerSource === 'sidebar-mini' && sidebarSearchRequestId > lastHandledSidebarSearchRequestRef.current) {
+            const first = displayedCards.find(card => card.latitude != null && card.longitude != null);
+            if (first) handleCardClick(first);
+            lastHandledSidebarSearchRequestRef.current = sidebarSearchRequestId;
+        }
+        setSearchTriggerSource?.('');
+    }, [loadingProjects, displayedCards, searchTriggerSource, sidebarSearchRequestId, handleCardClick, setSearchTriggerSource]);
 
     const prioritizedDisplayedCards = (() => {
         // Set iteration follows pin time, including the order restored from storage.
@@ -452,6 +470,7 @@ function Content2(props) {
     const firstVisibleCardID = prioritizedDisplayedCards.length > 0
         ? String(prioritizedDisplayedCards[0].cardID)
         : null;
+    const previewCard = listPreview && prioritizedDisplayedCards.find(card => card.cardID === listPreview.cardID);
 
     useEffect(() => {
         if (!props.isCollapsed && selectedCardIdFromMap && cardContainerRef.current) {
@@ -463,43 +482,16 @@ function Content2(props) {
         if (cardContainerRef.current) {
             cardContainerRef.current.scrollTop = 0;
         }
-    }, [props.searchCondition]);
+    }, [props.searchCondition, researchFilters, showFavoritesOnly, showOnlyInView]);
 
     useEffect(() => {
-        const handleOpenLearnMoreFromMapPin = (event) => {
-            const cardID = event?.detail?.cardID;
-            if (cardID == null) return;
-
-            setLearnMoreRequest({
-                cardID: String(cardID),
-                editLocation: event.detail.editLocation === true,
-                token: Date.now()
-            });
+        // Map markers and layer popups can refer to projects outside the list.
+        const openFromMap = ({ detail }) => {
+            if (detail?.cardID != null) onOpenProject?.(detail.cardID, Boolean(detail.editLocation));
         };
-
-        window.addEventListener('atlas:open-card-learn-more', handleOpenLearnMoreFromMapPin);
-        return () => {
-            window.removeEventListener('atlas:open-card-learn-more', handleOpenLearnMoreFromMapPin);
-        };
-    }, []);
-
-    useEffect(() => {
-        if (!learnMoreRequest) return;
-
-        // Keep force-open signal short-lived so it cannot be replayed on later rerenders.
-        const timeoutId = window.setTimeout(() => {
-            setLearnMoreRequest(null);
-        }, 600);
-
-        return () => {
-            window.clearTimeout(timeoutId);
-        };
-    }, [learnMoreRequest]);
-
-    useEffect(() => {
-        // Clicking/selecting a different map pin should never reuse an older learn-more signal.
-        setLearnMoreRequest(null);
-    }, [selectedCardIdFromMap]);
+        window.addEventListener('atlas:open-card-learn-more', openFromMap);
+        return () => window.removeEventListener('atlas:open-card-learn-more', openFromMap);
+    }, [onOpenProject]);
 
     return (
         <>
@@ -606,14 +598,10 @@ function Content2(props) {
                                 onChange={handleSortModeChange}
                             />
 
-                            <FilterDropdown
-                                favoritesOnly={showFavoritesOnly}
-                                onFavoritesChange={handleFavoritesChange}
-                                canUseFavorites={props.isLoggedIn}
-                                categoryValue={props.CategoryCondition || ''}
-                                onCategoryChange={category => props.setCategoryConditionCondition?.(category)}
-                                activeTagFilters={activeTagFilters}
-                                onTagFiltersChange={tags => props.setFilterCondition?.(tags.join(','))}
+                            <FilterDropdown {...filterControls}
+                                onApply={() => {
+                                    if (cardSearchKeyword.trim() !== (props.searchCondition || '')) handleCardSearch();
+                                }}
                             />
 
                             <button
@@ -656,8 +644,8 @@ function Content2(props) {
                             type="text"
                             value={cardSearchKeyword}
                             onChange={(e) => setCardSearchKeyword(e.target.value)}
-                            aria-label="Search project titles"
-                            placeholder="Search project titles…"
+                            aria-label="Search projects, researchers, topics"
+                            placeholder="Search projects, researchers, topics…"
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                                     handleCardSearch();
@@ -681,10 +669,13 @@ function Content2(props) {
                             <FontAwesomeIcon icon={faTimes} />
                         </button>
                     </div>
-                    {hasFilters && <div className="card-panel-scope-note">
-                        <span>Filters apply to this list only. Map markers stay unchanged.</span>
-                        <button type="button" onClick={clearAllFilters}>Clear all</button>
-                    </div>}
+                    {hasCriteria && <>
+                        <ProjectFilterChips chips={chips} />
+                        <div className="card-panel-scope-note">
+                            <span>Map markers stay unchanged.</span>
+                            <button type="button" onClick={clearAllFilters}>Clear all</button>
+                        </div>
+                    </>}
                     {bookmarksFailed && !showFavoritesOnly && <div className="card-panel-scope-note" role="alert">
                         <span>Favorites could not be loaded.</span>
                         <button type="button" onClick={() => setBookmarkRetry(value => value + 1)}>Reload favorites</button>
@@ -694,6 +685,7 @@ function Content2(props) {
                 {(!loadingProjects && !cannotLoad && resultCount > 0) ? (
                     <div
                         className={`card-container ${isListView ? 'card-container--list' : ''}`}
+                        role="list" aria-label="Project results"
                         data-onboarding-target="card-list-area"
                         ref={cardContainerRef}
                         onScroll={dismissListPreview}
@@ -701,30 +693,25 @@ function Content2(props) {
                     >
                         {prioritizedDisplayedCards.map((card, index) => {
                                 const cardKey = `card-${card.cardID}`;
-                                const learnMoreSignal =
-                                    learnMoreRequest && String(card.cardID) === learnMoreRequest.cardID
-                                        ? learnMoreRequest.token
-                                        : null;
-
                                 if (isListView) {
+                                    const summary = [card.is_public === false && 'Private', formatResearchPeriod(card.research),
+                                        card.research?.status, card.org]
+                                        .filter(value => value && !/^(none|n\/a)$/i.test(value)).join(' · ');
                                     return (
                                         <div
                                             key={cardKey}
                                             className={`card-list-item${openMenuCardID === card.cardID ? ' menu-open' : ''}${pinnedCardIDs.has(card.cardID) ? ' pinned' : ''}`}
+                                            role="listitem"
                                             data-onboarding-target={index === 0 ? 'onboarding-single-card' : undefined}
                                             onMouseEnter={(event) => scheduleListPreview(event, card.cardID)}
                                             onMouseLeave={dismissListPreview}
                                             onClickCapture={dismissListPreview}
                                         >
-                                            <span
-                                                className="card-list-item-title"
-                                                onClick={() => {
-                                                    setLearnMoreRequest({ cardID: String(card.cardID), token: Date.now() });
-                                                }}
-                                                title={card.title}
-                                            >
-                                                {card.title}
-                                            </span>
+                                            <button type="button" className="card-list-open"
+                                                onClick={() => onOpenProject?.(card.cardID)}>
+                                                <span className="card-list-item-title" title={card.title}>{card.title}</span>
+                                                {summary && <span className="card-list-study" title={summary}>{summary}</span>}
+                                            </button>
                                             <div
                                                 className="card-list-item-actions"
                                                 data-onboarding-target={index === 0 ? 'onboarding-single-card-actions' : undefined}
@@ -779,37 +766,6 @@ function Content2(props) {
                                                     </div>
                                                 )}
                                             </div>
-                                            {/* Reuse the grid Card for preview and the existing learn-more modal. */}
-                                            {ReactDOM.createPortal(<div
-                                                className="card-list-hover-preview"
-                                                aria-hidden="true"
-                                                inert=""
-                                                style={listPreview?.cardID === card.cardID ? {
-                                                    width: listPreview.width,
-                                                    top: listPreview.top,
-                                                    left: listPreview.left,
-                                                    maxHeight: `calc(100vh - ${listPreview.top + 12}px)`
-                                                } : { display: 'none' }}
-                                            >
-                                                <Card
-                                                    formData={{
-                                                        ...card,
-                                                        files: card.files || [],
-                                                        cardID: card.cardID
-                                                    }}
-                                                    forceOpenLearnMoreSignal={learnMoreSignal}
-                                                    forceEditLocation={Boolean(learnMoreSignal && learnMoreRequest?.editLocation)}
-                                                    isSelectedFromMap={false}
-                                                    isFavorited={bookmarkedCardIDs.has(card.cardID)}
-                                                    onBookmarkChange={toggleBookmark}
-                                                    isLoggedIn={props.isLoggedIn}
-                                                    onZoom={() => handleCardClick(card)}
-                                                    onboardingTargetPrefix={index === 0 ? 'onboarding-single-card' : undefined}
-                                                />
-                                                <span className={`card-grid-pin-btn ${pinnedCardIDs.has(card.cardID) ? 'active' : ''}`}>
-                                                    <FontAwesomeIcon icon={faThumbtack} />
-                                                </span>
-                                            </div>, document.body)}
                                         </div>
                                     );
                                 }
@@ -818,18 +774,14 @@ function Content2(props) {
                                     <div
                                         key={cardKey}
                                         className={`card-grid-wrapper${pinnedCardIDs.has(card.cardID) ? ' pinned' : ''}`}
+                                        role="listitem"
                                         data-onboarding-target={index === 0 ? 'onboarding-single-card' : undefined}
                                         onClick={() => handleCardClick(card)}
                                         onContextMenu={(e) => e.preventDefault()}
                                     >
                                         <Card
-                                            formData={{
-                                                ...card,
-                                                files: card.files || [],
-                                                cardID: card.cardID
-                                            }}
-                                            forceOpenLearnMoreSignal={learnMoreSignal}
-                                            forceEditLocation={Boolean(learnMoreSignal && learnMoreRequest?.editLocation)}
+                                            formData={card}
+                                            onOpenProject={onOpenProject}
                                             isSelectedFromMap={!!selectedCardIdFromMap && String(card.cardID) === selectedCardIdFromMap}
                                             isFavorited={bookmarkedCardIDs.has(card.cardID)}
                                             onBookmarkChange={toggleBookmark}
@@ -852,6 +804,26 @@ function Content2(props) {
                                     </div>
                                 );
                         })}
+                        {/* List rows open details by ID. Only load a tile and its media for the hovered row. */}
+                        {isListView && ReactDOM.createPortal(
+                            <div className="card-list-hover-preview" data-testid="project-hover-preview" aria-hidden="true" inert=""
+                                style={previewCard ? {
+                                    width: listPreview.width,
+                                    top: listPreview.top,
+                                    left: listPreview.left,
+                                    maxHeight: `calc(100vh - ${listPreview.top + 12}px)`,
+                                } : { display: 'none' }}>
+                                {previewCard && <>
+                                    <Card key={previewCard.cardID} formData={previewCard}
+                                        onOpenProject={onOpenProject}
+                                        isFavorited={bookmarkedCardIDs.has(previewCard.cardID)}
+                                        isLoggedIn={props.isLoggedIn} />
+                                    <span className={`card-grid-pin-btn ${pinnedCardIDs.has(previewCard.cardID) ? 'active' : ''}`}>
+                                        <FontAwesomeIcon icon={faThumbtack} />
+                                    </span>
+                                </>}
+                            </div>, document.body
+                        )}
                     </div>
                 ) : (
                     <div className="project-result-state" data-onboarding-target="card-list-area" role={cannotLoad ? 'alert' : 'status'}>
@@ -875,7 +847,7 @@ function Content2(props) {
                                 <FontAwesomeIcon icon={onlyFavorites ? faHeart : faSearch} />
                                 <h3>{onlyFavorites ? 'No favorites yet' : 'No matching projects'}</h3>
                                 <p>{onlyFavorites ? 'Select the heart on a project to save it here.'
-                                    : props.searchCondition ? `No results for “${props.searchCondition}”. Try a different word from the project title.`
+                                    : props.searchCondition ? `Try fewer words than “${props.searchCondition}” or remove a filter.`
                                     : 'Remove a filter to see more projects.'}</p>
                                 <button type="button" onClick={clearAllFilters}>Show all projects</button>
                             </>

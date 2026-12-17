@@ -1,3 +1,5 @@
+import { researchDraft } from './projectResearch';
+
 // One draft per signed-in tab. Never carry over authentication, previews,
 // file handles, layer data or the editor's temporary file references.
 const storageKey = 'livingAtlasProjectDraft.v1';
@@ -23,6 +25,7 @@ export function readProjectDraft(email) {
                 typeof item.service_key === 'string' && typeof item.display_name === 'string'))) return null;
         // Only restore form fields understood by the current client.
         draft.formData = Object.fromEntries(Object.keys(defaults).map(key => [key, draft.formData[key]]));
+        draft.research = researchDraft(draft.research);
         return draft;
     } catch {
         return null;
@@ -42,11 +45,12 @@ const projectLayer = ({ service_key, layer_id, sublayer_index, display_name, ite
     ({ service_key, layer_id, sublayer_index, display_name, item_type, state_code, folder_name });
 
 export function makeProjectDraft({
-    email, formData, tagInput, links, locationType, multiPoints, polygonVertices, polygonFillColor,
+    email, formData, research, tagInput, links, locationType, multiPoints, polygonVertices, polygonFillColor,
     polygonLineStyle, pendingArcgisItems, pendingCustomLayerItems, needsFiles,
 }) {
     const defaults = emptyProject(email);
-    if (!Object.keys(defaults).some(key => defaults[key] !== formData[key]) && !tagInput &&
+    const details = researchDraft(research);
+    if (!Object.keys(defaults).some(key => defaults[key] !== formData[key]) && !Object.keys(details).length && !tagInput &&
         !links.some(link => link.url || link.text) && locationType === 'point' && !multiPoints.length &&
         !pendingArcgisItems.length && !pendingCustomLayerItems.length && !needsFiles) return null;
 
@@ -60,6 +64,7 @@ export function makeProjectDraft({
     return {
         owner: email,
         formData: { ...formData, description },
+        research: details,
         tagInput, links, locationType, polygonFillColor, polygonLineStyle, needsFiles,
         multiPoints: multiPoints.map(({ lat, lng, icon, color, opacity }) => ({ lat, lng, icon, color, opacity })),
         polygonVertices: locationType === 'polygon' ? polygonVertices.map(

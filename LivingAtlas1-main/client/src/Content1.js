@@ -614,6 +614,10 @@ const Content1 = (props) => {
 
     root.appendChild(mediaContainer);
     root.appendChild(infoPanel);
+    if (feature.can_edit === false) {
+      root.cleanupImageOverlay = cleanupImageOverlay;
+      return root;
+    }
     const actions = document.createElement('div');
     actions.className = 'card-pin-popup-actions';
     const editButton = document.createElement('button');

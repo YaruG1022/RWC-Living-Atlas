@@ -1,15 +1,26 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faFilter, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { faFilter, faPlus, faTimes } from '@fortawesome/free-solid-svg-icons';
+import { appendTags, CardTags, parseTags } from './CardTags';
+import { DATA_AVAILABILITY, PROJECT_STATUSES, researchErrors } from './projectResearch';
+import { RESEARCH_SEARCH_FIELDS, researchChips } from './projectFilters';
 import './FilterDropdown.css';
 
-const CATEGORIES = [
-  { value: 'River', label: 'River' },
-  { value: 'Watershed', label: 'Watershed' },
-  { value: 'Places', label: 'Places' },
-  { value: 'Other', label: 'Other' }
-];
+const CATEGORIES = ['River', 'Watershed', 'Places', 'Other'];
+const YEAR_LABELS = { start_year: 'From', end_year: 'To' };
+
+function Choice({ label, options, value, onChange }) {
+  return (
+    <label className="filter-dropdown-field">
+      {label}
+      <select value={value || ''} onChange={event => onChange(event.target.value)}>
+        <option value="">Any</option>
+        {options.map(option => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </label>
+  );
+}
 
 function FilterDropdown({
   categoryValue,
@@ -19,16 +30,31 @@ function FilterDropdown({
   favoritesOnly = false,
   onFavoritesChange,
   canUseFavorites = false,
+  researchFilters = {},
+  onResearchChange,
+  onApply,
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [pendingCategory, setPendingCategory] = useState(categoryValue || '');
-  const [pendingTags, setPendingTags] = useState(activeTagFilters || []);
-  const [pendingFavorites, setPendingFavorites] = useState(favoritesOnly);
+  const [pendingCategory, setPendingCategory] = useState('');
+  const [pendingTags, setPendingTags] = useState([]);
+  const [pendingFavorites, setPendingFavorites] = useState(false);
+  const [pendingResearch, setPendingResearch] = useState({});
+  const [yearErrors, setYearErrors] = useState({});
   const [tagInput, setTagInput] = useState('');
   const dropdownRef = useRef(null);
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
   const menuId = useId();
+
+  const openMenu = () => {
+    setPendingCategory(categoryValue || '');
+    setPendingTags(activeTagFilters || []);
+    setPendingFavorites(favoritesOnly);
+    setPendingResearch(researchFilters);
+    setTagInput('');
+    setYearErrors({});
+    setIsOpen(true);
+  };
 
   const closeMenu = () => {
     setIsOpen(false);
@@ -83,7 +109,7 @@ function FilterDropdown({
 
   useLayoutEffect(() => {
     if (!isOpen) return undefined;
-    menuRef.current?.querySelector('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
+    menuRef.current?.querySelector('input')?.focus({ preventScroll: true });
     window.addEventListener('resize', updateMenuPosition);
     window.addEventListener('scroll', updateMenuPosition, true);
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateMenuPosition) : null;
@@ -96,15 +122,6 @@ function FilterDropdown({
       observer?.disconnect();
     };
   }, [isOpen, updateMenuPosition]);
-
-  // Sync pending state when props change while closed
-  useEffect(() => {
-    if (!isOpen) {
-      setPendingCategory(categoryValue || '');
-      setPendingTags(activeTagFilters || []);
-      setPendingFavorites(favoritesOnly);
-    }
-  }, [categoryValue, activeTagFilters, favoritesOnly, isOpen]);
 
   // The menu lives outside the panel, so both surfaces count as inside.
   useEffect(() => {
@@ -123,40 +140,48 @@ function FilterDropdown({
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('focusin', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('focusin', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 
-  const handleToggleCategory = (val) => {
-    setPendingCategory(prev => prev === val ? '' : val);
+  const changeResearch = (field, value) => {
+    setPendingResearch(previous => ({ ...previous, [field]: value }));
+    if (field in YEAR_LABELS) setYearErrors({});
   };
 
+  const allTags = () => parseTags(appendTags(pendingTags.join(','), tagInput));
   const addTag = () => {
-    const v = tagInput.trim();
-    if (!v || pendingTags.includes(v)) return;
-    setPendingTags(prev => [...prev, v]);
+    setPendingTags(allTags());
     setTagInput('');
   };
 
-  const removeTag = (tag) => {
-    setPendingTags(prev => prev.filter(t => t !== tag));
-  };
-
-  const handleApply = () => {
+  const handleApply = event => {
+    event.preventDefault();
+    const { start_year, end_year } = pendingResearch;
+    const errors = researchErrors({ start_year, end_year });
+    const invalid = Object.keys(errors)[0];
+    if (invalid) {
+      setYearErrors(errors);
+      event.currentTarget.elements.namedItem(invalid)?.focus();
+      return;
+    }
+    const research = Object.fromEntries(Object.entries(pendingResearch)
+      .map(([key, value]) => [key, value.trim()]).filter(([, value]) => value));
+    onResearchChange?.(research);
     onCategoryChange(pendingCategory);
-    onTagFiltersChange(pendingTags);
+    onTagFiltersChange(allTags());
     onFavoritesChange?.(canUseFavorites && pendingFavorites);
+    onApply?.();
     closeMenu();
   };
 
   const handleClear = () => {
-    setPendingCategory('');
-    setPendingTags([]);
-    setPendingFavorites(false);
-    setTagInput('');
+    onResearchChange?.({});
     onCategoryChange('');
     onTagFiltersChange([]);
     onFavoritesChange?.(false);
@@ -164,7 +189,8 @@ function FilterDropdown({
   };
 
   const activeCount =
-    (categoryValue ? 1 : 0) + (activeTagFilters ? activeTagFilters.length : 0) + (favoritesOnly ? 1 : 0);
+    (categoryValue ? 1 : 0) + (activeTagFilters?.length || 0) + (favoritesOnly ? 1 : 0)
+    + researchChips(researchFilters).length;
 
   return (
     <div className="filter-dropdown" ref={dropdownRef}>
@@ -175,7 +201,7 @@ function FilterDropdown({
         aria-controls={menuId}
         aria-haspopup="dialog"
         className={`filter-dropdown-trigger${activeCount > 0 ? ' active' : ''}`}
-        onClick={() => setIsOpen(v => !v)}
+        onClick={isOpen ? closeMenu : openMenu}
         title="Filter projects"
         aria-label="Filter projects"
       >
@@ -187,68 +213,86 @@ function FilterDropdown({
       {isOpen && createPortal(
         <div className="filter-dropdown-menu" ref={menuRef} id={menuId}
           role="dialog" aria-label="Filter projects">
-          {/* Category section */}
-          <div className="filter-dropdown-section">
-            <div className="filter-dropdown-section-title">Category</div>
-            <div className="filter-dropdown-options">
-              {CATEGORIES.map((cat) => (
-                <label key={cat.value} className="filter-dropdown-option">
-                  <input
-                    type="radio"
-                    name="filter-category"
-                    checked={pendingCategory === cat.value}
-                    onChange={() => handleToggleCategory(cat.value)}
-                    className="filter-dropdown-radio"
-                  />
-                  <span className="filter-dropdown-label">{cat.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {/* Tag section */}
-          <div className="filter-dropdown-section">
-            <div className="filter-dropdown-section-title">Tags</div>
-            <div className="filter-dropdown-tag-input">
-              <input
-                type="text"
-                value={tagInput}
-                onChange={e => setTagInput(e.target.value)}
-                placeholder="Enter tag..."
-                onKeyDown={e => { if (e.key === 'Enter') addTag(); }}
-              />
-              <button onClick={addTag} className="filter-dropdown-tag-add" title="Add Tag">
-                <FontAwesomeIcon icon={faPlus} />
+          <form onSubmit={handleApply}>
+            <div className="filter-dropdown-heading">
+              <h3>Advanced search</h3>
+              <button type="button" aria-label="Close filters" onClick={closeMenu}>
+                <FontAwesomeIcon icon={faTimes} />
               </button>
             </div>
-            {pendingTags.length > 0 && (
-              <div className="filter-dropdown-tags">
-                {pendingTags.map(tag => (
-                  <span key={tag} className="filter-dropdown-tag">
-                    {tag}
-                    <button onClick={() => removeTag(tag)}>&times;</button>
-                  </span>
+            <div className="filter-dropdown-grid">
+              {RESEARCH_SEARCH_FIELDS.map(({ key, label, example }) => (
+                <label className="filter-dropdown-field" key={key}>
+                  {label}
+                  <input type="text" placeholder={example} value={pendingResearch[key] || ''}
+                    onChange={event => changeResearch(key, event.target.value)} />
+                </label>
+              ))}
+              <Choice label="Category" value={pendingCategory} options={CATEGORIES} onChange={setPendingCategory} />
+            </div>
+
+            <fieldset className="filter-dropdown-period">
+              <legend>Research period</legend>
+              <p id={menuId + '-hint'}>Include studies that overlap these years. Either year can be blank.</p>
+              <div className="filter-dropdown-grid">
+                {Object.entries(YEAR_LABELS).map(([key, label]) => (
+                  <label key={key} className="filter-dropdown-year">
+                    {label}
+                    <input type="text" inputMode="numeric" placeholder="YYYY" name={key}
+                      value={pendingResearch[key] || ''}
+                      aria-invalid={Boolean(yearErrors[key])}
+                      aria-describedby={menuId + (yearErrors[key] ? '-error' : '-hint')}
+                      onChange={event => changeResearch(key, event.target.value)} />
+                  </label>
                 ))}
               </div>
-            )}
-          </div>
+              {Object.keys(yearErrors).length > 0 && (
+                <p role="alert" id={menuId + '-error'}>{yearErrors.start_year || yearErrors.end_year}</p>
+              )}
+            </fieldset>
 
-          <div className="filter-dropdown-section">
-            <div className="filter-dropdown-section-title">Favorites</div>
-            <label className="filter-dropdown-option">
-              <input type="checkbox" className="filter-dropdown-checkbox"
-                checked={pendingFavorites} disabled={!canUseFavorites}
-                onChange={event => setPendingFavorites(event.target.checked)} />
-              <span className="filter-dropdown-label">Show only favorited projects</span>
-            </label>
-            {!canUseFavorites && <p className="filter-dropdown-note">Log in to use favorites filter.</p>}
-          </div>
+            <div className="filter-dropdown-grid">
+              <Choice label="Project status" value={pendingResearch.status} options={PROJECT_STATUSES}
+                onChange={value => changeResearch('status', value)} />
+              <Choice label="Data availability" value={pendingResearch.data_availability} options={DATA_AVAILABILITY}
+                onChange={value => changeResearch('data_availability', value)} />
+            </div>
 
-          {/* Footer */}
-          <div className="filter-dropdown-footer">
-            <button className="filter-dropdown-btn clear" onClick={handleClear}>Clear</button>
-            <button className="filter-dropdown-btn apply" onClick={handleApply}>Apply</button>
-          </div>
+            <div className="filter-dropdown-tags">
+              <label htmlFor={menuId + '-tags'}>Tags <span>Match all</span></label>
+              <div className="filter-dropdown-tag-input">
+                <input type="text" id={menuId + '-tags'} value={tagInput}
+                  onChange={event => setTagInput(event.target.value)}
+                  placeholder="Enter tag..."
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                      event.preventDefault();
+                      addTag();
+                    }
+                  }} />
+                <button type="button" onClick={addTag} title="Add Tag">
+                  <FontAwesomeIcon icon={faPlus} />
+                </button>
+              </div>
+              <CardTags value={pendingTags.join(',')}
+                onRemove={index => setPendingTags(previous => previous.filter((_, i) => index !== i))} />
+            </div>
+
+            <div className="filter-dropdown-favorites">
+              <label>
+                <input type="checkbox"
+                  checked={pendingFavorites} disabled={!canUseFavorites}
+                  onChange={event => setPendingFavorites(event.target.checked)} />
+                Show only favorited projects
+              </label>
+              {!canUseFavorites && <p>Log in to use favorites filter.</p>}
+            </div>
+
+            <div className="filter-dropdown-footer">
+              <button type="button" className="clear" onClick={handleClear}>Clear</button>
+              <button type="submit" className="apply">Apply</button>
+            </div>
+          </form>
         </div>,
         document.body
       )}

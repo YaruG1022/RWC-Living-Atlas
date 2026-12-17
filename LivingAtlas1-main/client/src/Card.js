@@ -3,6 +3,7 @@ import { showAppAlert, showAppConfirm } from './appDialogs';
 import { appendDescriptionFileTokens } from './descriptionAttachments';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import ReactDOM from 'react-dom';
+import { Prompt } from 'react-router-dom';
 import Modal from 'react-modal';
 import api from './api.js';
 import { getSessionToken } from './authSession';
@@ -20,10 +21,14 @@ import { jsPDF } from 'jspdf';
 import { faHeart as regularHeart, faComments } from '@fortawesome/free-regular-svg-icons';
 import RichTextEditor from './RichTextEditor';
 import CardDescriptionEditor from './CardDescriptionEditor';
-import { appendTags, CardTagEditor, CardTags, parseTags } from './CardTags';
+import { appendTags, CardTagEditor, parseTags } from './CardTags';
+import ResearchFields from './ResearchFields';
+import { formatResearchPeriod, normalizeResearch, validateResearch } from './projectResearch';
+import { ProjectDates, ProjectDetails, ProjectHeading } from './ProjectDetails';
+import { projectUrl } from './projectCitation';
 import RepresentationPreview from './RepresentationPreview';
 import ProjectLocationCover from './ProjectLocationCover';
-import { descriptionToHtml, htmlToPlainText } from './richTextUtils';
+import { htmlToPlainText } from './richTextUtils';
 import PolygonDrawingModal from './PolygonDrawingModal';
 import CoordinatesPanel from './CoordinatesPanel';
 import { setCardLocationEditing } from './cardLocationEditing';
@@ -63,6 +68,8 @@ function displayValue(value) {
 }
 
 function Card(props) {
+    const researchRef = useRef(null);
+    const leaving = useRef(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [commentsOpen, setCommentsOpen] = useState(false);
     const [commentDraft, setCommentDraft] = useState('');
@@ -103,6 +110,9 @@ function Card(props) {
         is_public: props.formData?.is_public !== false  // default true
     });
     const [loading, setLoading] = useState(false);
+    // Use the saved access decision while editing. A draft visibility change
+    // must not grant or revoke the current user's rights.
+    const canEdit = (learnMoreBackup || formData).can_edit !== false;
     const [isDeleting, setIsDeleting] = useState(false);
     const isFavorited = props.isLoggedIn && props.isFavorited;
     const [showLoginPrompt, setShowLoginPrompt] = useState(false);
@@ -198,16 +208,19 @@ function Card(props) {
         customItems.forEach(item => showLinkedCustomLayer(item,Boolean(item.is_visible)));
     }, [showLinkedCustomLayer]);
 
-    // Clear the previous account's map layers, including on logout or card unmount.
+    // Routed details close independently of the map. Keep the selected layers
+    // visible there until the keyed Home/map unmounts on an account change.
+    const { detailOnly } = props;
     useEffect(() => {
         return () => {
+            if (detailOnly) return;
             fetchedCardLinksRef.current.forEach(item => {
                 if (item.item_type === 'uploaded_custom') toggleSharedCardLayer(item,false,undefined,layerViewerEmail).catch(() => {});
                 else window.dispatchEvent(new CustomEvent('arcgis-layer-toggle',{detail:{serviceKey:item.service_key,layerId:item.layer_id,checked:false}}));
             });
             fetchedCardLinksRef.current = [];
         };
-    }, [layerViewerEmail]);
+    }, [layerViewerEmail, detailOnly]);
 
     useEffect(() => {
         setLinkedArcgisItems([]);
@@ -315,6 +328,10 @@ function Card(props) {
 
     const handleLearnMore = (e) => {
         e.stopPropagation();
+        if (props.onOpenProject) {
+            props.onOpenProject(formData.cardID);
+            return;
+        }
         setIsLearnMoreEditMode(false);
         setIsAllImagesView(false);
         setIsModalOpen(true);
@@ -359,7 +376,7 @@ function Card(props) {
             }
             return;
         }
-        const shouldBeInEditMode = learnMoreOnboardingStep >= LEARN_MORE_EDIT_MODE_STEP;
+        const shouldBeInEditMode = canEdit && learnMoreOnboardingStep >= LEARN_MORE_EDIT_MODE_STEP;
         if (shouldBeInEditMode && !isLearnMoreEditMode) {
             onboardingEditModeRef.current = true;
             isEditingRef.current = true;
@@ -380,11 +397,11 @@ function Card(props) {
             setIsLearnMoreEditMode(false);
             isEditingRef.current = false;
         }
-    }, [isLearnMoreOnboardingOpen, isLearnMoreModalVisible, learnMoreOnboardingStep, isLearnMoreEditMode, formData, linkedArcgisItems, linkedCustomLayerItems]);
+    }, [isLearnMoreOnboardingOpen, isLearnMoreModalVisible, learnMoreOnboardingStep, isLearnMoreEditMode, formData, linkedArcgisItems, linkedCustomLayerItems, canEdit]);
 
     const handleZoom = (e) => {
         e.stopPropagation();
-        props.onZoom?.();
+        props.onZoom?.(formData);
     };
 
     const handleOpenImagePreview = (e) => {
@@ -416,7 +433,7 @@ function Card(props) {
     const handleDelete = async (e) => {
         e.stopPropagation();
 
-        if (isDeleting || loading || isImageMutationLoading) return;
+        if (!canEdit || isDeleting || loading || isImageMutationLoading) return;
         if (!props.isLoggedIn || !getSessionToken()) {
             setShowLoginPrompt(true);
             return;
@@ -442,6 +459,7 @@ function Card(props) {
                 skipRetry: true,
             });
             await showAppAlert("Project deleted successfully.");
+            leaving.current = true;
             if (typeof props.onCardDelete === "function") {
                 props.onCardDelete(true);
             } else {
@@ -522,7 +540,13 @@ function Card(props) {
         addField('Organization', formData.org);
         addField('Funding', formData.funding);
         addField('Tags', formData.tags);
-        if (formData.created_date) addField('Created', new Date(formData.created_date).toLocaleDateString());
+        addField('Posted', formData.date);
+        addField('Project link', projectUrl(formData.cardID));
+        addField('Research period', formatResearchPeriod(formData.research));
+        for (const [key, value] of Object.entries(normalizeResearch(formData.research))) {
+            if (key === 'start_year' || key === 'end_year') continue;
+            addField(key === 'doi' ? 'DOI' : key[0].toUpperCase() + key.slice(1).replaceAll('_', ' '), value);
+        }
 
         // Location
         const exportLocationType = formData.location_type;
@@ -530,9 +554,9 @@ function Card(props) {
             addField('Location type', 'Polygon area');
         } else if (exportLocationType === 'image') {
             addField('Location type', 'Image overlay');
-        } else if (formData.lat !== undefined && formData.lat !== null && formData.lon !== undefined && formData.lon !== null) {
-            addField('Latitude', formData.lat);
-            addField('Longitude', formData.lon);
+        } else {
+            addField('Latitude', formData.latitude);
+            addField('Longitude', formData.longitude);
         }
 
         // Description
@@ -688,9 +712,13 @@ function Card(props) {
     }, [formData, preview]);
 
     const validateForm = () => {
+        if (validateResearch(formData.research)) {
+            researchRef.current?.focusError();
+            return false;
+        }
         const requiredFields = isOverlayCard
-            ? ['username', 'name', 'email', 'title', 'category']
-            : ['username', 'name', 'email', 'title', 'category', 'latitude', 'longitude'];
+            ? ['username', 'name', 'email', 'title']
+            : ['username', 'name', 'email', 'title', 'latitude', 'longitude'];
         for (const field of requiredFields) {
             const value = formData[field];
             if (value === undefined || value === null || value.toString().trim() === '') {
@@ -719,7 +747,7 @@ function Card(props) {
 
     const saveEdits = async (options = {}) => {
      const { skipReload = false, closeEditModal = true, linkOverride } = options;
-    if (!validateForm()) return;
+    if (!canEdit || !validateForm()) return;
 
     // Extra guard for username and name
     if (!formData.username?.trim() || !formData.name?.trim()) {
@@ -743,6 +771,9 @@ function Card(props) {
     Object.keys(formData).forEach((key) => {
         if (
             key !== "files" &&
+            key !== "research" &&
+            key !== "updated_at" &&
+            key !== "can_edit" &&
             key !== "filesToUpload" &&
             key !== "images" &&
             key !== "gallery_image_ids" &&
@@ -755,6 +786,7 @@ function Card(props) {
             formDataToSend.append(key, formData[key]);
         }
     });
+    if (formData.research) formDataToSend.set('research', JSON.stringify(normalizeResearch(formData.research, { includeEmpty: true })));
     if (tagInput.trim()) formDataToSend.set('tags', appendTags(formData.tags, tagInput));
     if (Array.isArray(formData.gallery_image_ids)) {
         const existingIDs = new Set((formData.images || []).map(galleryImageID));
@@ -1108,6 +1140,7 @@ function Card(props) {
 
     const handleLearnMoreEditStart = (e) => {
         e.stopPropagation();
+        if (!canEdit) return false;
 
         if (!props.isLoggedIn && !isLearnMoreOnboardingOpen) {
             setShowLoginPrompt(true);
@@ -1307,7 +1340,7 @@ function Card(props) {
         // Compare tracked formData fields
         const trackedFields = [
             'title', 'description', 'tags', 'category', 'username', 'name', 'contact_email',
-            'funding', 'org', 'is_public',
+            'funding', 'org', 'is_public', 'research',
             'latitude', 'longitude', 'location_type',
             'polygon_vertices', 'polygon_fill_color', 'polygon_line_style', 'polygon_fill_opacity',
             'website_link', 'thumbnail_link', 'files', 'gallery_layout', 'gallery_image_ids',
@@ -1371,6 +1404,10 @@ function Card(props) {
 
         setIsAllImagesView(false);
         setIsModalOpen(false);
+        if (props.onCloseProject) {
+            leaving.current = true;
+            props.onCloseProject();
+        }
         return true;
     };
 
@@ -1492,11 +1529,8 @@ function Card(props) {
         if (!Number.isInteger(cardID) || cardID <= 0) return;
 
         try {
-            const response = await api.get('/allCards');
-            const cards = response?.data?.data || [];
-            const latestCard = cards.find((card) => Number(card.cardID) === cardID);
-
-            if (!latestCard) return;
+            const { data: latestCard } = await api.get('/card/' + cardID);
+            if (Number(latestCard?.cardID) !== cardID) return;
 
             setFormData((prev) => ({
                 ...prev,
@@ -1608,6 +1642,7 @@ function Card(props) {
     };
 
     const displayCardData = isLearnMoreEditMode && learnMoreBackup ? learnMoreBackup : formData;
+    const studyPeriod = formatResearchPeriod(displayCardData.research);
     const cardMeta = parseTags(displayCardData.tags).join(', ') || displayValue(displayCardData.org)
         || displayValue(displayCardData.category) || displayValue(displayCardData.name) || displayCardData.username;
     const detailLinks = isLearnMoreModalVisible && !isLearnMoreEditMode
@@ -1803,7 +1838,8 @@ function Card(props) {
     };
 
     return (
-        <div
+        <>
+        {!detailOnly && <div
             className={`card ${props.isSelectedFromMap ? 'card--map-selected' : ''}`}
             data-onboarding-target={props.onboardingTargetPrefix ? props.onboardingTargetPrefix : undefined}
             onClick={handleLearnMore}
@@ -1873,6 +1909,13 @@ function Card(props) {
             <div className="card-title-row">
                 <h2 className="card-title">{displayCardData.title}</h2>
             </div>
+            {(studyPeriod || displayCardData.research?.status || displayCardData.is_public === false) && (
+                <div className="card-study-line">
+                    {studyPeriod && <span>{studyPeriod}</span>}
+                    {displayCardData.research?.status && <b>{displayCardData.research.status}</b>}
+                    {displayCardData.is_public === false && <span>Private</span>}
+                </div>
+            )}
             <div className="card-meta-row">
                 <p className="card-meta" title={cardMeta}>{cardMeta}</p>
                 <button
@@ -1886,6 +1929,10 @@ function Card(props) {
                 </button>
             </div>
 
+        </div>}
+            {detailOnly && <Prompt when={Boolean(hasUnsavedChanges || commentDraft.trim() || postingComment || loading || isImageMutationLoading)}
+                message={() => leaving.current || (loading || postingComment || isImageMutationLoading
+                    ? false : 'Leave this project and discard your unsaved changes?')} />}
             {/* Learn More Modal */}
             <Modal
                 isOpen={isLearnMoreModalVisible}
@@ -1911,6 +1958,7 @@ function Card(props) {
                 >
                 {commentsOpen ? (
                     <CardComments
+                        readOnly={!canEdit && formData.is_public === false}
                         cardId={formData.cardID}
                         title={formData.title}
                         draft={commentDraft}
@@ -1948,7 +1996,7 @@ function Card(props) {
                                     Cancel
                                 </button>
                             </div>
-                        ) : (
+                        ) : canEdit && (
                             <button
                                 className="learn-more-modal-edit-btn learn-more-modal-icon-btn"
                                 onClick={handleLearnMoreEditStart}
@@ -1968,7 +2016,7 @@ function Card(props) {
                             <FontAwesomeIcon icon={faDownload} />
                         </button>
 
-                        <button
+                        {canEdit && <button
                             className="learn-more-modal-delete-btn learn-more-modal-icon-btn"
                             onClick={handleDelete}
                             disabled={isDeleting || loading || isImageMutationLoading}
@@ -1976,7 +2024,7 @@ function Card(props) {
                             title="Delete project"
                         >
                             <FontAwesomeIcon icon={faTrashCan} />
-                        </button>
+                        </button>}
                         {!isLearnMoreEditMode && formData.cardID && (
                             <button
                                 type="button"
@@ -2140,6 +2188,9 @@ function Card(props) {
                     ) : (
                         <>
 
+                    {!isLearnMoreEditMode && <ProjectHeading project={formData}
+                        onLocate={props.onZoom && formData.latitude != null && formData.longitude != null
+                            ? async event => { if (await handleLearnMoreClose(event)) handleZoom(event); } : undefined} />}
                     {(allImagesList.length > 0 || isLearnMoreEditMode) && (
                     <div data-onboarding-target="learn-more-image-area" className={isLearnMoreEditMode ? 'learn-more-image-area--editing' : undefined}>
 
@@ -2163,9 +2214,7 @@ function Card(props) {
 
                     <div data-onboarding-target="learn-more-text-area">
 
-                    <div className="learn-more-modal-title-section">
-                        {isLearnMoreEditMode ? (
-                            <>
+                    {isLearnMoreEditMode && <div className="learn-more-modal-title-section">
                                 <input
                                     className="learn-more-inline-input learn-more-inline-title"
                                     type="text"
@@ -2176,23 +2225,17 @@ function Card(props) {
                                 <select
                                     className="learn-more-inline-input"
                                     name="category"
-                                    value={formData.category || ''}
+                                    value={formData.category || 'None'}
                                     onChange={handleInputChange}
                                 >
+                                    <option value="None">Uncategorized</option>
                                     {CARD_CATEGORIES.map((categoryOption) => (
                                         <option key={categoryOption} value={categoryOption}>
                                             {categoryOption}
                                         </option>
                                     ))}
                                 </select>
-                            </>
-                        ) : (
-                            <>
-                                <h2>{formData.title}</h2>
-                                {displayValue(formData.category) && <p className="learn-more-modal-subtitle">{formData.category}</p>}
-                            </>
-                        )}
-                    </div>
+                    </div>}
 
                     {isLearnMoreEditMode ? (
                         <>
@@ -2288,8 +2331,10 @@ function Card(props) {
                                 onChange={(e) => setFormData(prev => ({ ...prev, is_public: e.target.value !== "false" }))}
                             >
                                 <option value="true">Public (visible to everyone)</option>
-                                <option value="false">Private (only visible to me)</option>
+                                <option value="false">Private (creator and administrators)</option>
                             </select>
+                            <ResearchFields ref={researchRef} value={formData.research} disabled={loading}
+                                onChange={research => setFormData(prev => ({ ...prev, research }))} />
                             <div className="learn-more-location-section" data-onboarding-target="learn-more-coordinates-polygon">
                                 {renderRepresentationPreview()}
                                 <div className="learn-more-location-actions">
@@ -2319,13 +2364,7 @@ function Card(props) {
                         </>
                     ) : (
                         <>
-                            <div className="learn-more-fields-grid">
-                                {formData.name && <p><strong>Author:</strong> {formData.name}</p>}
-                                {formData.username && <p><strong>Project Creator:</strong> {formData.username}</p>}
-                                {(formData.contact_email || formData.email) && <p><strong>Contact Email:</strong> {formData.contact_email || formData.email}</p>}
-                                {displayValue(formData.funding) && <p><strong>Funding:</strong> {formData.funding}</p>}
-                                {displayValue(formData.org) && <p><strong>Organization:</strong> {formData.org}</p>}
-                            </div>
+                            {isLearnMoreModalVisible && <ProjectDetails project={formData} />}
                             <div className="learn-more-location-section">
                                 {renderRepresentationPreview()}
                             </div>
@@ -2341,11 +2380,6 @@ function Card(props) {
                                     ))}
                                 </ul>
                             </div>}
-                            {isLearnMoreModalVisible && displayValue(htmlToPlainText(formData.description)) && (
-                                <div className="learn-more-modal-description" onClick={downloadAttachment}><strong>Description:</strong> <span dangerouslySetInnerHTML={{ __html: descriptionToHtml(formData.description) }} /></div>
-                            )}
-                            {parseTags(formData.tags).length > 0 && <p><strong>Tags:</strong><CardTags value={formData.tags} /></p>}
-                            <p><strong>Visibility:</strong> {formData.is_public !== false ? 'Public' : 'Private (only visible to you)'}</p>
                         </>
                     )}
 
@@ -2696,9 +2730,7 @@ function Card(props) {
                         </>
                     )}
 
-                    {formData.date && <p className="learn-more-modal-created-date" style={{ marginTop: '1.5rem', color: '#55677a', fontSize: '0.9rem', textAlign: 'right' }}>
-                        <strong>Created:</strong> {new Date(formData.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
-                    </p>}
+                    {!isLearnMoreEditMode && <ProjectDates project={formData} />}
                 </div>
                 </>}
 
@@ -2711,6 +2743,7 @@ function Card(props) {
                     setFramingImage(null);
                 }} />}
             <LearnMoreOnboarding
+                canEdit={canEdit}
                 isOpen={isLearnMoreOnboardingOpen}
                 onClose={() => setIsLearnMoreOnboardingOpen(false)}
                 isModalOpen={isLearnMoreModalVisible}
@@ -2901,7 +2934,7 @@ function Card(props) {
                             onChange={(e) => setFormData(prev => ({ ...prev, is_public: e.target.value !== "false" }))}
                         >
                             <option value="true">Public (visible to everyone)</option>
-                            <option value="false">Private (only visible to me)</option>
+                            <option value="false">Private (creator and administrators)</option>
                         </select>
                     </label>
                     <label>
@@ -3146,7 +3179,7 @@ function Card(props) {
                 />
             )}
             </div>
-        </div>
+        </>
     );
 }
 

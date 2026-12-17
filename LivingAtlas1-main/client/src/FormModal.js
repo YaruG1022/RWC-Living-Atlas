@@ -11,6 +11,8 @@ import CardDescriptionEditor from './CardDescriptionEditor';
 import { appendTags, CardTagEditor } from './CardTags';
 import { htmlToPlainText, sanitizeHtml } from './richTextUtils';
 import { emptyProject, readProjectDraft, makeProjectDraft, saveProjectDraft, clearProjectDraft } from './projectDraft';
+import ResearchFields from './ResearchFields';
+import { normalizeResearch, validateResearch } from './projectResearch';
 import PolygonDrawingModal from './PolygonDrawingModal';
 import CoordinatesPanel from './CoordinatesPanel';
 import ArcGISPickerModal from './ArcGISPickerModal';
@@ -40,13 +42,14 @@ function PlacementSummary({ children }) {
 // Only mount an editor for an active flow. The map point tool starts before
 // the form opens, and must survive the transition to the form.
 function FormModal(props) {
-    const previousOwner = useRef(props.email);
-    const switchedAccount = Boolean(previousOwner.current && previousOwner.current !== props.email);
+    const { email, onRequestClose } = props;
+    const previousOwner = useRef(email);
+    const switchedAccount = Boolean(previousOwner.current && previousOwner.current !== email);
     const active = props.isOpen || props.initialPointToolSignal;
     useEffect(() => {
-        previousOwner.current = props.email;
-        if (active && switchedAccount) props.onRequestClose?.();
-    }, [active, switchedAccount, props.email, props.onRequestClose]);
+        previousOwner.current = email;
+        if (active && switchedAccount) onRequestClose?.();
+    }, [active, switchedAccount, email, onRequestClose]);
     if (!active || switchedAccount) return null;
     return <ProjectEditor {...props} />;
 }
@@ -152,6 +155,8 @@ const ProjectEditor = (props) => {
     }, [isCreateCardModalVisible, isCreateCardOnboardingOpen]);
 
     const [formData, setFormData] = useState(() => emptyProject(props.email));
+    const [research, setResearch] = useState({});
+    const researchRef = useRef(null);
     const [draftOwner, setDraftOwner] = useState(props.email);
     useEffect(() => {
         // Authentication can finish after the editor opens. Preserve a contact
@@ -201,9 +206,9 @@ const ProjectEditor = (props) => {
 
     const hasFiles = Boolean(selectedFiles.length || imageJobs.length || overlayImageFile || overlayImageSlots.length);
     const draft = useMemo(() => makeProjectDraft({
-        email: props.email, formData, tagInput, links, locationType, multiPoints, polygonVertices,
+        email: props.email, formData, research, tagInput, links, locationType, multiPoints, polygonVertices,
         polygonFillColor, polygonLineStyle, pendingArcgisItems, pendingCustomLayerItems, needsFiles: needsFiles || hasFiles,
-    }), [props.email, formData, tagInput, links, locationType, multiPoints, polygonVertices,
+    }), [props.email, formData, research, tagInput, links, locationType, multiPoints, polygonVertices,
         polygonFillColor, polygonLineStyle, pendingArcgisItems, pendingCustomLayerItems, needsFiles, hasFiles]);
 
     // Save on edit, including the last change before a reload. Opening an
@@ -237,6 +242,7 @@ const ProjectEditor = (props) => {
             setPolygonLineStyle(savedDraft.polygonLineStyle);
         }
         setFormData(data);
+        setResearch(savedDraft.research);
         setLinks(savedDraft.links);
         setTagInput(savedDraft.tagInput);
         setPendingArcgisItems(savedDraft.arcgis);
@@ -364,6 +370,8 @@ const ProjectEditor = (props) => {
         if (formData.description && htmlToPlainText(formData.description).length > 2000) errors.description = 'Shorten the description to 2,000 characters.';
         if (formData.funding.length > 255) errors.funding = 'Shorten the funding details to 255 characters.';
         if (formData.org.length > 255) errors.org = 'Shorten the organization name to 255 characters.';
+        const researchError = validateResearch(research);
+        if (researchError) errors.research = researchError;
         if (serializeLinks(links).length > 2000) errors.link = 'Shorten the links or remove a link.';
         if (locationType === 'polygon') {
             if (polygonVertices.length < 3) errors.location = 'Draw a polygon with at least 3 points.';
@@ -394,6 +402,10 @@ const ProjectEditor = (props) => {
         const firstError = Object.keys(validateForm())[0];
         if (firstError) {
             setShowErrors(true);
+            if (firstError === 'research') {
+                researchRef.current?.focusError();
+                return;
+            }
             const selector = {
                 description: '.rich-text-editor-content',
                 location: '.form-modal-location-content .location_button',
@@ -424,6 +436,8 @@ const ProjectEditor = (props) => {
         const serializedLink = serializeLinks(links);
         formData2.append('link', serializedLink);
         formData2.append('link_text', '');
+        const details = normalizeResearch(research);
+        if (Object.keys(details).length) formData2.append('research', JSON.stringify(details));
 
         // Add location type and polygon data. A 'point' card whose coordinates were
         // placed via the Add Points panel is stored as a multi-point card.
@@ -784,12 +798,12 @@ const ProjectEditor = (props) => {
                         value={formData.is_public ? 'true' : 'false'}
                         onChange={event => setFormData({ ...formData, is_public: event.target.value === 'true' })}>
                         <option value="true">Public (visible to everyone)</option>
-                        <option value="false">Private (only visible to me)</option>
+                        <option value="false">Private (creator and administrators)</option>
                     </select>
                     <p id="project-visibility-note">
                         {formData.is_public
                             ? 'Anyone can view the project, including its location, contact email and attachments.'
-                            : 'Only you can view this project. Links to external sites keep their own access settings.'}
+                            : 'Only you and administrators can view this project. Links to external sites keep their own access settings.'}
                     </p>
                     <label htmlFor="project-author">Author Name <span className="form-modal-required-star">*</span>:</label>
                     <input 
@@ -849,6 +863,8 @@ const ProjectEditor = (props) => {
                     <label htmlFor="project-org">Organization (optional):</label>
                     <input id="project-org" type="text" name="org" value={formData.org} onChange={handleInputChange} {...fieldFeedback('org')} />
                     {fieldError('org')}
+
+                    <ResearchFields ref={researchRef} value={research} onChange={setResearch} onboardingTarget="create-card-research" />
 
                     <div className="form-modal-links-section">
                         <label className="form-modal-links-label">Links (optional):</label>
@@ -1145,7 +1161,7 @@ const ProjectEditor = (props) => {
                         {!createdCardID && <button type="button" className="project-visibility-summary" disabled={isSubmitting}
                             onClick={() => formRef.current.elements.is_public.focus()} title="Change visibility">
                             <FontAwesomeIcon icon={formData.is_public ? faGlobe : faLock} aria-hidden="true" />
-                            {formData.is_public ? 'Visible to everyone' : 'Only visible to you'}
+                            {formData.is_public ? 'Visible to everyone' : 'Visible to you and administrators'}
                         </button>}
                         <button type="button" className="cancel_button" disabled={isSubmitting} onClick={createdCardID ? handleCloseModal : discardDraft}>{createdCardID ? 'Close' : 'Cancel'}</button>
                         <button type="submit" disabled={isSubmitting || imageJobs.some(job => ['queued', 'preparing', 'preview-failed'].includes(job.status))}>{isSubmitting ? 'Uploading…' : createdCardID ? 'Retry remaining images' : 'Submit'}</button>

@@ -1,0 +1,122 @@
+.project-heading, .project-detail-section, .project-dates, .project-route-message {
+    color: #183854;
+    overflow-wrap: anywhere;
+}
+
+.project-heading { padding: 4px 0 18px; background: transparent; }
+.project-heading + [data-onboarding-target="learn-more-image-area"] .lm-gallery-section {
+    margin: 0 0 18px;
+    border-radius: 10px;
+    overflow: hidden;
+}
+.project-heading h2 {
+    font-size: clamp(1.45rem, 3vw, 2rem);
+    margin: 8px 0;
+    line-height: 1.22;
+    letter-spacing: -.025em;
+    color: #122f4c;
+    text-align: left;
+}
+.project-heading-meta, .project-actions-row, .project-dates {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+}
+.project-heading-meta { color: #385975; font-size: .83rem; font-weight: 600; }
+.project-heading-meta:empty { display: none; }
+.project-heading-meta svg, .project-heading-location svg { margin-right: 3px; }
+.project-heading-status { color: #19685e; display: inline-flex; align-items: center; gap: 6px; }
+.project-heading-status::before {
+    width: 7px; height: 7px; border-radius: 50%; content: ''; background: currentColor;
+}
+.project-heading-location { margin-bottom: 10px; color: #46627b; font-size: .93rem; }
+.project-actions { margin-top: 16px; }
+.project-actions-row { gap: 6px; }
+.project-actions-row label { display: flex; align-items: center; gap: 10px; margin: 0; }
+.project-citation {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: 9px;
+    background: #edf3f8;
+    font-size: .88rem;
+}
+.project-citation small { color: #455e74; }
+.Modal .project-citation textarea, .Modal .project-citation select {
+    padding: 7px 10px;
+    border: 1px solid #bfcede;
+    border-radius: 6px;
+    background: white;
+    color: #263d54;
+    font: inherit;
+}
+.Modal .project-citation select { width: auto; margin: 0; }
+.Modal .project-citation textarea {
+    width: 100%;
+    margin: 10px 0 0;
+    line-height: 1.5;
+    resize: vertical;
+    box-sizing: border-box;
+}
+.project-actions-row button, .project-route-message :is(button,a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    line-height: 1.25;
+    font-family: inherit;
+    font-size: .83rem;
+    font-weight: 600;
+    border-radius: 7px;
+    padding: 7px 11px;
+    min-height: 34px;
+    background: #f2f6fa;
+    color: #224968;
+    border: 1px solid #cedce9;
+    cursor: pointer;
+    text-decoration: none;
+}
+.project-actions-row button:is(:hover, [aria-expanded=true]), .project-route-message :is(button,a):hover {
+    color: #10395b;
+    border-color: #94afc7;
+    background: #e1ebf5;
+}
+.project-actions-row button:focus-visible, .project-route-message :is(button,a):focus-visible {
+    outline: 2px solid #386c97;
+    outline-offset: 2px;
+}
+.project-detail-section {
+    padding: 18px 0 6px;
+    margin: 6px 0;
+    border-top: 1px solid #d9e3ed;
+}
+.project-detail-section h3 {
+    display: flex; gap: 9px; align-items: center;
+    color: #183854; font-weight: 650; font-size: 1.06rem; margin: 0 0 13px;
+}
+.project-detail-section h3 svg { color: #4b708e; font-size: .94rem; }
+.project-detail-section .learn-more-fields-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.project-detail-section .learn-more-fields-grid p { white-space: pre-line; margin: 0 0 12px; }
+.project-detail-section .learn-more-fields-grid p strong { font-size: .8rem; color: #48647d; margin: 0; }
+.project-detail-section a { color: #1d5f8c; text-underline-offset: 3px; }
+.project-detail-wide { grid-column: 1 / -1; }
+.project-dates { padding-top: 16px; margin-top: 20px; border-top: 1px solid #d9e3ed; color: #526b82; font-size: .8rem; }
+.project-dates span:first-child { margin-right: auto; }
+.project-route-message {
+    background: white;
+    padding: 24px;
+    border-radius: 12px;
+    width: min(405px, calc(100% - 32px));
+    box-sizing: border-box;
+}
+.project-route-message h2 { font-size: 1.28rem; margin: 0; }
+.project-route-message p { line-height: 1.55; }
+.project-route-message div { display: flex; gap: 10px; }
+.project-route-message :is(a, button:not(:first-child)) { color: white; background: #214968; }
+.card-study-line { display: flex; gap: 8px; flex-wrap: wrap; color: #45647f; line-height: 1.4; font-size: .76rem; width: 100%; margin-top: 4px; }
+.card-study-line b { color: #21695e; font-weight: 600; }
+@media (max-width: 520px) {
+    .project-detail-section .learn-more-fields-grid { grid-template-columns: minmax(0, 1fr); }
+    .project-actions > .project-actions-row { display: grid; grid-template-columns: 1fr 1fr; }
+    .project-actions-row button { padding: 8px 6px; }
+}

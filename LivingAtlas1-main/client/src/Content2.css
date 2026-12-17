@@ -196,17 +196,40 @@
   }
 }
 
-.card-list-item-title {
+.card-list-open {
   flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3xs);
   min-width: 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: #223244;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.card-list-item-title,
+.card-list-study {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
   line-height: 1.3;
+}
+
+.card-list-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #223244;
+}
+
+.card-list-study {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
 }
 
 .card-list-item-actions {
@@ -650,6 +673,54 @@
   background: #f2f7fc;
 }
 
+.project-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+  max-height: 80px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  margin: -2px;
+}
+
+.project-filter-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 100%;
+  height: 24px;
+  padding: 0 var(--space-sm);
+  margin: 0;
+  border: 1px solid #cbdbe6;
+  border-radius: var(--radius-full);
+  background: #edf4f8;
+  color: var(--navy-700);
+  font: var(--weight-medium) var(--text-sm)/1.2 var(--font-sans);
+  cursor: pointer;
+}
+
+.project-filter-chips button:hover {
+  background: #dceaf2;
+  border-color: var(--navy-500);
+}
+
+.project-filter-chips button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.project-filter-chips button svg {
+  flex: none;
+  font-size: var(--text-xs);
+}
+
+#content-2.content-2--split-top .project-filter-chips {
+  max-height: 52px;
+}
+
 .card-panel-scope-note {
   display: flex;
   align-items: center;
@@ -734,6 +805,8 @@
 }
 
 .project-result-state :focus-visible,
+.project-filter-chips :focus-visible,
+.card-list-open:focus-visible,
 .card-panel-scope-note button:focus-visible,
 .card-panel-searchbar input[type="text"]:focus-visible {
   outline: 2px solid #295e90;
@@ -742,7 +815,14 @@
 
 @media screen and (max-width: 767px) {
   #content-2 {
-    width: min(100vw - 48px, 420px);
+    /* The desktop width is retained when the viewport shrinks. Keep the
+       project controls clear of the fixed sidebar after rotation. */
+    max-width: calc(100vw - var(--app-left-sidebar-collapsed-width));
+  }
+
+  #content-2.content-2--list {
+    min-width: 0;
+    max-width: min(310px, 100vw - var(--app-left-sidebar-collapsed-width));
   }
 
   .card-panel-top {

@@ -70,6 +70,24 @@ test('the app tour skips hidden links and keeps the current workspace step acros
   expect(screen.getByText(/sidebar bell for app updates/)).toBeVisible();
 });
 
+test.each([320, 670, 1180])('tour controls fit a %i px viewport', width => {
+  const original = window.innerWidth;
+  try {
+    window.innerWidth = width;
+    render(<nav className="navbar" data-onboarding-target="navbar-root" />);
+    const navbar = screen.getByRole('navigation');
+    navbar.scrollIntoView = jest.fn();
+    navbar.getBoundingClientRect = () => ({ top: 0, left: 0, right: width, bottom: 48, width, height: 48 });
+    navbar.getClientRects = () => [navbar.getBoundingClientRect()];
+    render(<GeneralOnboarding isOpen />);
+    const { style } = screen.getByRole('heading', { name: 'Top Navbar' }).parentElement;
+    expect(parseFloat(style.left)).toBeGreaterThanOrEqual(12);
+    expect(parseFloat(style.left) + parseFloat(style.width)).toBeLessThanOrEqual(width - 12);
+  } finally {
+    window.innerWidth = original;
+  }
+});
+
 test('the project tour offers collaboration guidance only when its controls are present', () => {
   const props = { isOpen: true, isModalOpen: true, canEdit: false };
   const { rerender } = render(<LearnMoreOnboarding {...props} />);

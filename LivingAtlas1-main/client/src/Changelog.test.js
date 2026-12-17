@@ -20,6 +20,11 @@ test('dialog and history display the same categorized release with earlier histo
     const december12 = releaseSection('12/12/2026');
     const december15 = releaseSection('12/15/2026');
     const december16 = releaseSection('12/16/2026');
+    for (const date of ['12/15/2026', '12/16/2026']) {
+        expect(guiReleases.filter(entry => entry.date === date)).toHaveLength(1);
+    }
+    expect(within(december15).getByText(/15 optional fields/)).toBeInTheDocument();
+    expect(within(december16).getByText(/On that project, choose Following/)).toBeInTheDocument();
     expect(december16.open).toBe(true);
     for (const name of ['My Workspace', 'Project Updates and Notifications', 'Research Collaboration', 'Project Gallery']) {
         expect(within(december16).getByRole('heading', { name })).toBeInTheDocument();

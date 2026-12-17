@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import UserManual from './UserManual';
+import GeneralOnboarding from './OnboardingGeneral';
 import LearnMoreOnboarding, { LEARN_MORE_EDIT_MODE_STEP } from './OnboardingLearnMore';
 import Modal from 'react-modal';
 import api from './api';
@@ -46,6 +47,29 @@ test('unknown chapter URLs fall back to the overview and keep navigation usable'
     .toHaveAttribute('href', '/user-manual?section=add-card');
 });
 
+test('the app tour skips hidden links and keeps the current workspace step across screen sizes', () => {
+  const { container } = render(<nav className="navbar">
+    <a href="/update-history" data-onboarding-target="navbar-updates-link">Updates</a>
+    <a href="/workspace" data-onboarding-target="workspace-link">Workspace</a>
+    <a href="/workspace?tab=notifications" data-onboarding-target="workspace-inbox">Notifications</a>
+  </nav>);
+  const links = container.querySelectorAll('a');
+  let compact = true;
+  links.forEach((link, i) => {
+    link.scrollIntoView = jest.fn();
+    link.getClientRects = () => compact && i === 0 ? [] : [link.getBoundingClientRect()];
+  });
+  render(<GeneralOnboarding isOpen />);
+  expect(screen.getByRole('heading', { name: 'My Workspace' })).toBeVisible();
+  expect(screen.getByText('Step 1 of 2')).toBeVisible();
+  compact = false;
+  fireEvent.resize(window);
+  expect(screen.getByText('Step 2 of 3')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('heading', { name: 'Project Notifications' })).toBeVisible();
+  expect(screen.getByText(/sidebar bell for app updates/)).toBeVisible();
+});
+
 test('the project tour offers collaboration guidance only when its controls are present', () => {
   const props = { isOpen: true, isModalOpen: true, canEdit: false };
   const { rerender } = render(<LearnMoreOnboarding {...props} />);
@@ -79,6 +103,7 @@ test('workspace and project guides explain activity, research access and visibil
   expect(screen.getByRole('heading', { name: 'My Workspace' })).toBeVisible();
   expect(screen.getByText(/last 12 distinct projects/)).toBeVisible();
   expect(screen.getByText(/100 notifications/)).toBeVisible();
+  expect(screen.getByText(/Updates and User Manual in the avatar menu/)).toBeVisible();
   fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Project Detail View' }));
   expect(screen.getByText(/choose Unfollow/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Manage team' })).toBeDisabled();

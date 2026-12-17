@@ -3,7 +3,7 @@ import Header from './Header';
 import Main from './Main';
 import Content2 from './Content2';
 import ProjectRoute, { useOpenProject } from './ProjectRoute';
-import { useParams } from 'react-router-dom';
+import { useHistory, useLocation, useParams } from 'react-router-dom';
 import Content1 from './Content1';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSearch } from '@fortawesome/free-solid-svg-icons';
@@ -41,6 +41,15 @@ const GENERAL_ONBOARDING_SEEN_KEY = 'general_onboarding_seen_v1';
 
 function Home(props) {
     const { projectId } = useParams();
+    const history = useHistory();
+    const location = useLocation();
+    const [entry] = useState(() => {
+        const params = new URLSearchParams(props.isLoggedIn && !projectId ? location.search : '');
+        return { action: params.get('workspace'), searchId: params.get('searchId') };
+    });
+    useEffect(() => {
+        if (entry.action || entry.searchId) history.replace('/');
+    }, [entry, history]);
     const openProject = useOpenProject();
     const [filterCondition, setFilterCondition] = useState('');
     const [CategoryCondition, setCategoryConditionCondition] = useState('');
@@ -53,7 +62,7 @@ function Home(props) {
     const [boundCondition, setboundCondition] = useState(coordinates);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
-    const [isCollapsed, setIsCollapsed] = useState(true);
+    const [isCollapsed, setIsCollapsed] = useState(!entry.searchId && entry.action !== 'create');
     const [isCardListView, setIsCardListView] = useState(false);
     const [cardPanelWidth, setCardPanelWidth] = useState(() => {
         // Derive default panel width from the card size formula so it always fits exactly 2 columns.
@@ -73,7 +82,7 @@ function Home(props) {
     });
     const [isUploadPanelOpen, setIsUploadPanelOpen] = useState(false);
     const [arcgisNavigateTarget, setArcgisNavigateTarget] = useState(null);
-    const [isCustomLayerPanelOpen, setIsCustomLayerPanelOpen] = useState(false);
+    const [isCustomLayerPanelOpen, setIsCustomLayerPanelOpen] = useState(entry.action === 'layers');
     const [isWatershedPanelOpen, setIsWatershedPanelOpen] = useState(false);
     const [customLayersRefreshKey, setCustomLayersRefreshKey] = useState(0);
     const [cardPanelSide, setCardPanelSide] = useState('right');
@@ -81,7 +90,7 @@ function Home(props) {
     const [itemExpanded, setItemExpanded] = useState(false);
     const [isChangelogOpen, setIsChangelogOpen] = useState(false);
     const [hasUnseenChangelog, setHasUnseenChangelog] = useState(() => {
-        return !localStorage.getItem('changelog_seen_v29');
+        return !localStorage.getItem('changelog_seen_workspace_1216');
     });
     const [isGeneralOnboardingOpen, setIsGeneralOnboardingOpen] = useState(false);
     const [isGeneralOnboardingTourOpen, setIsGeneralOnboardingTourOpen] = useState(false);
@@ -90,7 +99,7 @@ function Home(props) {
     const [isMapFullscreen, setIsMapFullscreen] = useState(false);
 
     const closeChangelog = () => {
-        localStorage.setItem('changelog_seen_v29', 'true');
+        localStorage.setItem('changelog_seen_workspace_1216', 'true');
         setHasUnseenChangelog(false);
         setIsChangelogOpen(false);
     };
@@ -112,11 +121,11 @@ function Home(props) {
         if (hasAutoStartedGeneralOnboardingRef.current) return;
         hasAutoStartedGeneralOnboardingRef.current = true;
 
-        if (projectId || localStorage.getItem(GENERAL_ONBOARDING_SEEN_KEY)) return;
+        if (projectId || entry.action || entry.searchId || localStorage.getItem(GENERAL_ONBOARDING_SEEN_KEY)) return;
 
         localStorage.setItem(GENERAL_ONBOARDING_SEEN_KEY, 'true');
         setIsGeneralOnboardingOpen(true);
-    }, [projectId]);
+    }, [projectId, entry]);
 
     useEffect(() => {
         const previousOverflow = document.body.style.overflow;
@@ -1437,6 +1446,7 @@ function Home(props) {
             />
 
             <Content2
+                workspaceEntry={entry}
                 onOpenProject={openProject}
                 filterCondition={filterCondition}
                 setFilterCondition={setFilterCondition}
@@ -1468,7 +1478,7 @@ function Home(props) {
                 onCardClick={handleCardClick}
             />
 
-            {projectId && <ProjectRoute key={projectId} id={projectId} isLoggedIn={props.isLoggedIn} onLocate={handleCardClick} />}
+            {projectId && <ProjectRoute key={projectId} id={projectId} isLoggedIn={props.isLoggedIn} email={props.email} onLocate={handleCardClick} />}
 
             {/* Changelog Modal */}
             <ChangelogModal isOpen={isChangelogOpen} onClose={closeChangelog} />

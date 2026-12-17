@@ -4,6 +4,7 @@ import Modal from 'react-modal';
 import api from './api';
 import Card from './Card';
 import { projectPath } from './projectCitation';
+import { rememberProject } from './workspaceSearch';
 
 // Browser history contains just the stable ID. Never cache a private record
 // there, including when the user opens a project from a populated list.
@@ -17,7 +18,7 @@ export function useOpenProject() {
     }, [history]);
 }
 
-export default function ProjectRoute({ id, isLoggedIn, onLocate }) {
+export default function ProjectRoute({ id, isLoggedIn, email, onLocate }) {
     const history = useHistory();
     const location = useLocation();
     const [attempt, setAttempt] = useState(0);
@@ -37,13 +38,19 @@ export default function ProjectRoute({ id, isLoggedIn, onLocate }) {
         return () => controller.abort();
     }, [id, path, attempt]);
 
-    const close = () => {
-        if (location.state?.fromMap) history.goBack();
+    const cardId = result?.card?.cardID;
+    useEffect(() => {
+        if (isLoggedIn && email && cardId) rememberProject(email, cardId);
+    }, [isLoggedIn, email, cardId]);
+
+    const close = (locate = false) => {
+        if (location.state?.fromMap || (location.state?.fromWorkspace && locate !== true)) history.goBack();
         else history.replace('/');
     };
     if (result?.card) {
         const card = result.card;
         return <Card detailOnly formData={card} isLoggedIn={isLoggedIn}
+            openComments={new URLSearchParams(location.search).get('comments') === '1'}
             forceOpenLearnMoreSignal={id} forceEditLocation={location.state?.editLocation === true && card.can_edit}
             onCloseProject={close}
             onCardDelete={() => {
@@ -66,7 +73,7 @@ export default function ProjectRoute({ id, isLoggedIn, onLocate }) {
             <p role="alert">{missing ? 'This link may be out of date or you may not have access.' : 'Check your connection and try again.'}</p>
         </>}
         <div>
-            <button type="button" onClick={close}>Back to map</button>
+            <button type="button" onClick={close}>{location.state?.fromWorkspace ? 'Back to workspace' : 'Back to map'}</button>
             {missing && path && !isLoggedIn && <Link to={{ pathname: '/login', state: { projectPath: path } }}>Sign in</Link>}
             {result && !missing && <button type="button" onClick={() => { setResult(null); setAttempt(n => n + 1); }}>Try again</button>}
         </div>

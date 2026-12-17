@@ -6,11 +6,12 @@ import { citationFor, doiLink, projectMetadata, projectUrl } from './projectCita
 import { formatResearchPeriod } from './projectResearch';
 import { descriptionToHtml, htmlToPlainText } from './richTextUtils';
 import { downloadAttachment } from './projectMedia';
+import ProjectCommunity from './ProjectCommunity';
 import './ProjectDetails.css';
 
 const present = value => value && !/^(none|n\/a)$/i.test(String(value).trim());
 
-function ProjectActions({ project, onLocate }) {
+function ProjectActions({ project, onLocate, isLoggedIn, onResearchSaved }) {
     const [panel, setPanel] = useState('');
     const [format, setFormat] = useState('APA');
     const [copied, setCopied] = useState('');
@@ -54,8 +55,10 @@ function ProjectActions({ project, onLocate }) {
             {onLocate && <button type="button" onClick={onLocate}>
                 <FontAwesomeIcon icon={faLocationDot} />View on map
             </button>}
+            {isLoggedIn && project.is_public !== false && <ProjectCommunity key={project.cardID}
+                project={project} panel={panel} setPanel={setPanel} onResearchSaved={onResearchSaved} />}
         </div>
-        {panel && <div className="project-citation">
+        {(panel === 'cite' || panel === 'link') && <div className="project-citation">
             {panel === 'cite' ? <div className="project-actions-row">
                 <label>Citation format
                     <select value={format} onChange={e => { setFormat(e.target.value); setCopied(''); }}>
@@ -74,7 +77,7 @@ function ProjectActions({ project, onLocate }) {
     </div>;
 }
 
-export function ProjectHeading({ project, onLocate }) {
+export function ProjectHeading({ project, onLocate, isLoggedIn, onResearchSaved }) {
     const research = project.research || {};
     const period = formatResearchPeriod(research);
     return <div className="project-heading">
@@ -91,7 +94,8 @@ export function ProjectHeading({ project, onLocate }) {
             <FontAwesomeIcon icon={faLocationDot} /> {research.study_area}
         </div>}
         {!!parseTags(project.tags).length && <CardTags value={project.tags} />}
-        {projectUrl(project.cardID) && <ProjectActions project={project} onLocate={onLocate} />}
+        {projectUrl(project.cardID) && <ProjectActions project={project} onLocate={onLocate}
+            isLoggedIn={isLoggedIn} onResearchSaved={onResearchSaved} />}
     </div>;
 }
 
@@ -145,7 +149,9 @@ function dateLabel(value) {
     if (!value) return '';
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '';
-    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    // Keep date-only posting dates literal. Show edit instants in the same local time as My Workspace.
+    const timeZone = /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : undefined;
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone });
 }
 
 export function ProjectDates({ project }) {

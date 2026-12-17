@@ -6,6 +6,7 @@ import About from './About';
 import Contact from './Contact';
 import Login from './Login';
 import Profile from './Profile';
+import Workspace from './Workspace';
 import Navbar from './Navbar';
 import Signup from './Signup';
 import Administration from './Administration';
@@ -148,6 +149,10 @@ function App() {
             isAdmin={isAdmin}
             setIsAdmin={setIsAdmin}
           />
+        </Route>
+        <Route exact path="/workspace">
+          {isLoggedIn ? <Workspace key={email} username={username} email={email} /> :
+            <Redirect to={{ pathname: '/login', state: { workspace: true } }} />}
         </Route>
         <Route path="/profile">
           {isLoggedIn ? (

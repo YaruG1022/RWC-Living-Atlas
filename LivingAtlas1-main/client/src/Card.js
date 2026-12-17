@@ -127,10 +127,10 @@ function Card(props) {
     layerViewerRef.current = layerViewerEmail;
 
     useEffect(() => {
-        setCommentsOpen(false);
+        setCommentsOpen(Boolean(props.openComments));
         setCommentDraft('');
         setPostingComment(false);
-    }, [formData.cardID, layerViewerEmail]);
+    }, [formData.cardID, layerViewerEmail, props.openComments]);
     const visibilityRevisionRef = useRef({});
     const linkedArcgisItemsBackupRef = useRef(null); // backup of linkedArcgisItems when edit mode starts
     const [linkedCustomLayerItems, setLinkedCustomLayerItems] = useState([]);
@@ -787,6 +787,8 @@ function Card(props) {
         }
     });
     if (formData.research) formDataToSend.set('research', JSON.stringify(normalizeResearch(formData.research, { includeEmpty: true })));
+    const originalStudy = (learnMoreBackup || props.formData)?.research;
+    if (originalStudy) formDataToSend.set('original_research', JSON.stringify(originalStudy));
     if (tagInput.trim()) formDataToSend.set('tags', appendTags(formData.tags, tagInput));
     if (Array.isArray(formData.gallery_image_ids)) {
         const existingIDs = new Set((formData.images || []).map(galleryImageID));
@@ -1296,7 +1298,8 @@ function Card(props) {
                 const { username, email, title } = formData;
                 const savedIdentity = { original_username: username, original_email: email, original_title: title };
                 setFormData(prev => ({ ...prev, ...savedIdentity }));
-                setLearnMoreBackup(prev => prev && { ...prev, username, email, title, ...savedIdentity });
+                setLearnMoreBackup(prev => prev && { ...prev, username, email, title, ...savedIdentity,
+                    research: normalizeResearch(formData.research) });
                 try {
                     await applyPendingImageDeletes();
                 } catch (error) {
@@ -1388,7 +1391,7 @@ function Card(props) {
         return true;
     };
 
-    const handleLearnMoreClose = async (e) => {
+    const handleLearnMoreClose = async (e, locate = false) => {
         if (e?.stopPropagation) e.stopPropagation();
         if (loading || isImageMutationLoading) return false;
         if (commentsOpen && !await leaveComments()) return false;
@@ -1406,7 +1409,7 @@ function Card(props) {
         setIsModalOpen(false);
         if (props.onCloseProject) {
             leaving.current = true;
-            props.onCloseProject();
+            props.onCloseProject(locate);
         }
         return true;
     };
@@ -2188,9 +2191,13 @@ function Card(props) {
                     ) : (
                         <>
 
-                    {!isLearnMoreEditMode && <ProjectHeading project={formData}
+                    {!isLearnMoreEditMode && <ProjectHeading project={formData} isLoggedIn={props.isLoggedIn}
+                        onResearchSaved={({ research, updated_at }) => {
+                            setFormData(prev => ({ ...prev, research, updated_at }));
+                            window.dispatchEvent(new CustomEvent('atlas:card-uploaded'));
+                        }}
                         onLocate={props.onZoom && formData.latitude != null && formData.longitude != null
-                            ? async event => { if (await handleLearnMoreClose(event)) handleZoom(event); } : undefined} />}
+                            ? async event => { if (await handleLearnMoreClose(event, true)) handleZoom(event); } : undefined} />}
                     {(allImagesList.length > 0 || isLearnMoreEditMode) && (
                     <div data-onboarding-target="learn-more-image-area" className={isLearnMoreEditMode ? 'learn-more-image-area--editing' : undefined}>
 
@@ -2333,6 +2340,8 @@ function Card(props) {
                                 <option value="true">Public (visible to everyone)</option>
                                 <option value="false">Private (creator and administrators)</option>
                             </select>
+                            {formData.is_public === false && learnMoreBackup?.is_public !== false &&
+                                <p role="status">Saving as private ends all follows, invitations and team editing access. Making the project public again will not restore them.</p>}
                             <ResearchFields ref={researchRef} value={formData.research} disabled={loading}
                                 onChange={research => setFormData(prev => ({ ...prev, research }))} />
                             <div className="learn-more-location-section" data-onboarding-target="learn-more-coordinates-polygon">

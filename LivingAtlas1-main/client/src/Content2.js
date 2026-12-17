@@ -6,6 +6,8 @@ import './Sidebars.css';
 import Card from './Card.js';
 import FormModal from './FormModal';
 import FilterDropdown from './FilterDropdown';
+import SaveSearchButton from './SaveSearchButton';
+import { loadSearches } from './workspaceSearch';
 import SortDropdown from './SortDropdown';
 import CardPanelOnboarding from './OnboardingCardPanel';
 import useProjectResults from './useProjectResults';
@@ -24,7 +26,7 @@ function Content2(props) {
     const { setCardPanelWidth, cardPanelSide, setCardPanelSide, onCardListViewChange, onOpenProject } = props;
     const isOnLeft = cardPanelSide === 'left';
     const bothOnLeft = isOnLeft && !props.isCollapsed && props.isUploadPanelOpen;
-    const [isModalOpen, setIsModalOpen] = useState(false); // State to control modal visibility
+    const [isModalOpen, setIsModalOpen] = useState(props.workspaceEntry?.action === 'create');
     const [pendingPolygonData, setPendingPolygonData] = useState(null);
     const [pendingImageOverlayData, setPendingImageOverlayData] = useState(null);
     const [pendingPointToolSignal, setPendingPointToolSignal] = useState(null);
@@ -206,6 +208,30 @@ function Content2(props) {
     const [sortMode, setSortMode] = useState((props.sortCondition || '').split(',')[0] || '');
     const [showOnlyInView, setShowOnlyInView] = useState(false);
     const [researchFilters, setResearchFilters] = useState({});
+    const [restoring, setRestoring] = useState(Boolean(props.workspaceEntry?.searchId));
+    const { setFilterCondition, setCategoryConditionCondition, setSearchCondition } = props;
+    const restoreId = props.workspaceEntry?.searchId;
+    useEffect(() => {
+        if (!restoreId || !viewerEmail) return;
+        let current = true;
+        loadSearches(viewerEmail).then(entries => {
+            if (!current) return;
+            const entry = entries.find(row => row.id === restoreId);
+            if (!entry) {
+                showAppAlert('This saved search is no longer available.');
+                return;
+            }
+            setFilterCondition(entry.tags.join(','));
+            setCategoryConditionCondition(entry.category);
+            setSearchCondition(entry.query);
+            setResearchFilters(entry.research);
+            setShowFavoritesOnly(entry.favorites);
+            setShowOnlyInView(entry.inView);
+        }).catch(() => {
+            if (current) showAppAlert('Could not load your saved search. Try again from My Workspace.');
+        }).finally(() => { if (current) setRestoring(false); });
+        return () => { current = false; };
+    }, [restoreId, viewerEmail, setFilterCondition, setCategoryConditionCondition, setSearchCondition]);
     const matchesResearch = useMemo(() => researchMatcher(researchFilters), [researchFilters]);
     const { cards, failed, loading, reload } = useProjectResults(viewer, props);
     const PINNED_CARDS_STORAGE_KEY = 'pinned_card_ids';
@@ -669,10 +695,14 @@ function Content2(props) {
                             <FontAwesomeIcon icon={faTimes} />
                         </button>
                     </div>
+                    {restoring && <div role="status">Restoring saved search…</div>}
                     {hasCriteria && <>
                         <ProjectFilterChips chips={chips} />
                         <div className="card-panel-scope-note">
                             <span>Map markers stay unchanged.</span>
+                            {viewerEmail && <SaveSearchButton email={viewerEmail} key={JSON.stringify(chips.map(item => item.label))}
+                                criteria={{ query: props.searchCondition, category: props.CategoryCondition, tags: activeTagFilters,
+                                    favorites: showFavoritesOnly, inView: showOnlyInView, research: researchFilters }} />}
                             <button type="button" onClick={clearAllFilters}>Clear all</button>
                         </div>
                     </>}

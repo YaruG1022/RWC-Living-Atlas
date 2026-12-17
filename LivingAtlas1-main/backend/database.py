@@ -204,7 +204,7 @@ def _ensure_schema():
             ALTER TABLE Cards ADD COLUMN IF NOT EXISTS PolygonLineStyle VARCHAR(20) DEFAULT 'solid';
         """)
 
-        # Migration 006 — is_public flag for cards (public vs uploader-only visibility)
+        # Migration 006 — distinguish public and private cards.
         cur.execute("""
             ALTER TABLE Cards ADD COLUMN IF NOT EXISTS is_public BOOLEAN DEFAULT TRUE;
         """)
@@ -283,6 +283,28 @@ def _ensure_schema():
         cur.execute("""
             ALTER TABLE Cards ADD COLUMN IF NOT EXISTS GalleryLayout VARCHAR(20) DEFAULT 'featured';
             ALTER TABLE Cards ADD COLUMN IF NOT EXISTS GalleryImageIDs JSONB;
+        """)
+
+        # A published date is independent of both the study years and edit
+        # time. Leave the edit time unknown for cards predating this change.
+        cur.execute("""
+            ALTER TABLE Cards
+                ADD COLUMN IF NOT EXISTS research JSONB NOT NULL DEFAULT '{}'::jsonb,
+                ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+        """)
+
+        # Permalinks must never point to another project after a deletion.
+        # Seed from legacy IDs under the Cards DDL lock and never move back.
+        cur.execute("""
+            CREATE SEQUENCE IF NOT EXISTS project_card_id_seq AS INTEGER OWNED BY Cards.CardID;
+            SELECT setval(
+                'project_card_id_seq',
+                GREATEST(
+                    COALESCE((SELECT MAX(CardID) FROM Cards), 0) + 1,
+                    (SELECT last_value + is_called::int FROM project_card_id_seq)
+                ),
+                false
+            );
         """)
 
         # Give legacy fallback covers a deletable identity. An empty thumbnail is

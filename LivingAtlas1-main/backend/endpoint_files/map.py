@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 
-from project_reads import VISIBLE_PROJECT, project_reader
+from project_reads import EDITABLE_PROJECT, VISIBLE_PROJECT, project_reader
 from sessions import optional_bearer_token
 
 map_router = APIRouter()
@@ -23,7 +23,7 @@ def _markers(response, token, *, limit=None, offset=0, ne=None, sw=None):
             AND c.Longitude BETWEEN %(west)s AND %(east)s
         """
         params.update(south=sw.lat, north=ne.lat, west=sw.long, east=ne.long)
-    with project_reader(response, token) as (cursor, viewer_id):
+    with project_reader(response, token) as (cursor, viewer):
         cursor.execute(f"""
         SELECT
             c.CardID,
@@ -85,7 +85,7 @@ def _markers(response, token, *, limit=None, offset=0, ne=None, sw=None):
                 '[]'
             ) AS polygon_vertices,
             COALESCE(c.is_public, TRUE) AS is_public,
-            c.DatePosted
+            c.DatePosted, c.research, c.updated_at, {EDITABLE_PROJECT} AS can_edit
         FROM Cards c
         LEFT JOIN Categories cat ON c.CategoryID = cat.CategoryID
         LEFT JOIN CardTags ct ON c.CardID = ct.CardID
@@ -112,13 +112,14 @@ def _markers(response, token, *, limit=None, offset=0, ne=None, sw=None):
             c.Thumbnail_Link
         ORDER BY c.CardID DESC
         LIMIT %(limit)s OFFSET %(offset)s
-        """, {**params, "viewer_id": viewer_id})
+        """, {**params, **viewer})
         rows = cursor.fetchall()
 
     columns = [
         "cardID", "title", "latitude", "longitude", "category", "name", "username", "email", "contact_email",
         "description", "org", "funding", "link", "thumbnail_link", "tags", "files",
         "location_type", "polygon_fill_color", "polygon_line_style", "polygon_vertices", "is_public", "date",
+        "research", "updated_at", "can_edit",
     ]
     return {"data": [dict(zip(columns, row)) for row in rows]}
 

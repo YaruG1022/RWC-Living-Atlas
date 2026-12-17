@@ -16,7 +16,7 @@ structured data, matching the shape the chatbot already consumes from
 
 Security: these queries touch only public card columns and the ArcGIS catalog.
 They never join Users and never expose usernames, emails, or credentials, and
-uploader-only (private) cards are excluded.
+all private cards are excluded, even for administrators.
 """
 
 import time

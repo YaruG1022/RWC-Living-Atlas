@@ -18,8 +18,9 @@ import re
 import tempfile
 from endpoint_files.description_attachments import parse_attachment_tokens, resolve_attachment_token
 from database import get_request_connection, release_request_connection
-from project_reads import VISIBLE_PROJECT, list_projects, project_reader
-from sessions import bearer_token, optional_bearer_token, require_account, require_write_account, require_project_editor, viewer_user_id
+from project_reads import VISIBLE_PROJECT, list_projects, project_viewer
+from project_research import merge_research, record_project_edit
+from sessions import bearer_token, optional_bearer_token, require_account, require_write_account, require_project_editor
 from .file_utils import compress_file #importing my function that handles compressing files for use in /uploadForm
 
 
@@ -72,7 +73,6 @@ async def deleteCard(username: str, title: str, card_id: Optional[int] = Query(N
             requester_id, _, requester_is_admin = require_write_account(cursor, token)
 
             # Keep the saved owner and title as a guard against stale views.
-            # The legacy card allocator can reuse the highest deleted ID.
             lookup = """
                 SELECT c.CardID, c.Thumbnail_Link, c.UserID
                 FROM Cards c
@@ -153,6 +153,7 @@ def delete_file(fileID: int, token=Depends(bearer_token)):
             asset = cursor.fetchone()
             if not asset:
                 raise HTTPException(404, "File not found.")
+            record_project_edit(cursor, row[0])
     finally:
         release_request_connection(connection)
     try:
@@ -170,13 +171,13 @@ def _bookmark_account(token, username, *, writing=False):
     try:
         with connection, connection.cursor() as cursor:
             authenticate = require_write_account if writing else require_account
-            user_id, _, _ = authenticate(cursor, token)
+            user_id, _, is_admin = authenticate(cursor, token)
             if username is not None:
                 # Older clients supply a name. Only use it to reject a stale or mismatched request.
                 cursor.execute("SELECT 1 FROM Users WHERE UserID = %s AND Username = %s", (user_id, username))
                 if cursor.fetchone() is None:
                     raise HTTPException(403, "Favorites belong to the signed-in account.")
-            yield cursor, user_id
+            yield cursor, {"viewer_id": user_id, "viewer_admin": is_admin}
     except HTTPException:
         raise
     except Exception as exc:
@@ -188,40 +189,40 @@ def _bookmark_account(token, username, *, writing=False):
 
 @card_router.post("/bookmarkCard")
 def bookmark_card(cardID: int = Form(..., gt=0), username: Optional[str] = Form(None), token=Depends(bearer_token)):
-    with _bookmark_account(token, username, writing=True) as (cursor, user_id):
+    with _bookmark_account(token, username, writing=True) as (cursor, viewer):
         # Match /allCards visibility and keep it stable through the insertion.
-        cursor.execute("""
-            SELECT 1 FROM Cards
-            WHERE CardID = %s AND (COALESCE(is_public, TRUE) OR UserID = %s)
+        cursor.execute(f"""
+            SELECT 1 FROM Cards c
+            WHERE c.CardID = %(card_id)s AND {VISIBLE_PROJECT}
             FOR SHARE
-        """, (cardID, user_id))
+        """, {**viewer, "card_id": cardID})
         if cursor.fetchone() is None:
             raise HTTPException(404, "Project not found.")
         cursor.execute("""
             INSERT INTO Favorites (UserID, CardID) VALUES (%s, %s)
             ON CONFLICT DO NOTHING
-        """, (user_id, cardID))
+        """, (viewer["viewer_id"], cardID))
     return {"message": "Card bookmarked successfully"}
 
 
 @card_router.post("/unbookmarkCard")
 def unbookmark_card(cardID: int = Form(..., gt=0), username: Optional[str] = Form(None), token=Depends(bearer_token)):
-    with _bookmark_account(token, username, writing=True) as (cursor, user_id):
+    with _bookmark_account(token, username, writing=True) as (cursor, viewer):
         # Users can still remove their own favorite after its project becomes private.
-        cursor.execute("DELETE FROM Favorites WHERE UserID = %s AND CardID = %s", (user_id, cardID))
+        cursor.execute("DELETE FROM Favorites WHERE UserID = %s AND CardID = %s", (viewer["viewer_id"], cardID))
     return {"message": "Card removed from bookmarks"}
 
 
 @card_router.get("/getBookmarkedCards")
 def get_bookmarked_cards(response: Response, username: Optional[str] = None, token=Depends(bearer_token)):
     response.headers["Cache-Control"] = "private, no-store"
-    with _bookmark_account(token, username) as (cursor, user_id):
-        cursor.execute("""
+    with _bookmark_account(token, username) as (cursor, viewer):
+        cursor.execute(f"""
             SELECT c.CardID
             FROM Favorites f
             JOIN Cards c ON f.CardID = c.CardID
-            WHERE f.UserID = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = f.UserID)
-        """, (user_id,))
+            WHERE f.UserID = %(viewer_id)s AND {VISIBLE_PROJECT}
+        """, viewer)
         return {"bookmarkedCards": [{"cardID": row[0]} for row in cursor.fetchall()]}
 
 
@@ -233,12 +234,12 @@ def downloadFile(fileID: int, token=Depends(optional_bearer_token)):
         raise HTTPException(status_code=503, detail="Database temporarily unavailable")
     try:
         with connection, connection.cursor() as cursor:
-            viewer = viewer_user_id(cursor, token)
-            cursor.execute("""
+            viewer = project_viewer(cursor, token)
+            cursor.execute(f"""
                 SELECT f.filename, f.file_link, f.fileextension
                 FROM Files f JOIN Cards c ON c.CardID = f.CardID
-                WHERE f.FileID = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %s)
-            """, (fileID, viewer))
+                WHERE f.FileID = %(file_id)s AND {VISIBLE_PROJECT}
+            """, {**viewer, "file_id": fileID})
             result = cursor.fetchone()
     finally:
         release_request_connection(connection)
@@ -249,15 +250,10 @@ def downloadFile(fileID: int, token=Depends(optional_bearer_token)):
 
 @card_router.get("/card/{card_id}")
 def get_card_by_id(card_id: int, response: Response, token=Depends(optional_bearer_token)):
-    with project_reader(response, token) as (cursor, viewer_id):
-        cursor.execute(
-            f"SELECT c.Thumbnail_Link FROM Cards c WHERE c.CardID = %(card_id)s AND {VISIBLE_PROJECT}",
-            {"card_id": card_id, "viewer_id": viewer_id},
-        )
-        result = cursor.fetchone()
-    if result is None:
+    cards = list_projects(response, token, card_id=card_id, limit=1)["data"]
+    if not cards:
         raise HTTPException(404, "Card not found", headers={"Cache-Control": "private, no-store"})
-    return {"thumbnail_link": result[0]}
+    return cards[0]
 
 
 @card_router.get("/allCards")
@@ -286,6 +282,7 @@ async def upload_form(
     session_token: str = Depends(bearer_token),
     cardID: Optional[int] = Form(None, gt=0),
     is_public: Optional[bool] = Form(None),
+    research: Optional[str] = Form(None),
     gallery_layout: Optional[str] = Form(None),
     gallery_image_ids: Optional[str] = Form(None),
     category: Optional[str] = Form("None"),
@@ -368,7 +365,7 @@ async def upload_form(
         requester_id, _, requester_is_admin = require_write_account(upload_cur, session_token)
         if update:
             lookup = """
-                SELECT c.CardID, c.UserID, u.Username, COALESCE(c.is_public, TRUE)
+                SELECT c.CardID, c.UserID, u.Username, COALESCE(c.is_public, TRUE), c.research
                 FROM Cards c JOIN Users u ON u.UserID = c.UserID
                 WHERE u.Username = %s AND u.Email = %s AND c.Title = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %s)
             """
@@ -383,7 +380,7 @@ async def upload_form(
                     status_code=404,
                     detail="Card not found for update. Refresh the project list and try again.",
                 )
-            nextcardid, userID, current_username, currently_public = matches[0]
+            nextcardid, userID, current_username, currently_public, saved_research = matches[0]
             if is_public is None:
                 is_public = currently_public
             if not is_public and requester_id != userID:
@@ -418,9 +415,9 @@ async def upload_form(
             userID = requester_id
             if is_public is None:
                 is_public = True
-            upload_cur.execute("SELECT MAX(CardID) FROM Cards")
-            maxcardid = upload_cur.fetchone()
-            nextcardid = (maxcardid[0] or 0) + 1
+
+        # The row lock on edits protects partial updates and date validation.
+        research_json = json.dumps(merge_research(research, saved_research if update else None))
 
         # --------------------------------------------------
         # Map category name to ID
@@ -513,12 +510,13 @@ async def upload_form(
                     Description=%s, Organization=%s, Funding=%s, Link=%s, LinkText=%s,
                     Thumbnail_Link=COALESCE(%s, Thumbnail_Link), UserID=%s,
                     LocationType=%s, PolygonFillColor=%s, PolygonLineStyle=%s,
+                    research=%s::jsonb, updated_at=statement_timestamp(),
                     is_public=%s, ContactEmail=COALESCE(%s, ContactEmail), GalleryLayout=COALESCE(%s, GalleryLayout)
                 WHERE CardID=%s
             """, (name, title, latitude_val, longitude_val, categoryID, description, org,
                   funding, link, link_text, thumbnail_url, userID, location_type or "point",
                   polygon_fill_color or '#0077c0', polygon_line_style or 'solid',
-                  is_public, contact_email, gallery_layout, nextcardid))
+                  research_json, is_public, contact_email, gallery_layout, nextcardid))
             if thumbnail_asset:
                 from .images import reserve_image_slots
                 reserve_image_slots(nextcardid, 1, cursor=upload_cur)
@@ -534,13 +532,16 @@ async def upload_form(
                 INSERT INTO Cards
                     (CardID, UserID, Name, Title, Latitude, Longitude, CategoryID,
                      Description, Organization, Funding, Link, LinkText, Thumbnail_Link, LocationType,
-                     PolygonFillColor, PolygonLineStyle, is_public, ContactEmail, GalleryLayout)
+                     PolygonFillColor, PolygonLineStyle, research, updated_at, is_public, ContactEmail, GalleryLayout)
                 VALUES
-                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            """, (nextcardid, userID, name, title, latitude_val, longitude_val,
+                    (nextval('project_card_id_seq'), %s, %s, %s, %s, %s, %s,
+                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, statement_timestamp(), %s, %s, %s)
+                RETURNING CardID
+            """, (userID, name, title, latitude_val, longitude_val,
                   categoryID, description, org, funding, link, link_text, thumbnail_url, location_type or "point",
                   polygon_fill_color or '#0077c0', polygon_line_style or 'solid',
-                  is_public, contact_email if contact_email is not None else email, gallery_layout or 'featured'))
+                  research_json, is_public, contact_email if contact_email is not None else email, gallery_layout or 'featured'))
+            nextcardid = upload_cur.fetchone()[0]
 
         # --------------------------------------------------
         # Handle overlay vertices (polygon/image)

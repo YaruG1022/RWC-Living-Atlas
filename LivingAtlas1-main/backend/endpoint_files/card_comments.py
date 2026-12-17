@@ -54,10 +54,13 @@ def _discussion(card_id, token, *, writing=False):
             card = cursor.fetchone()
             if not card:
                 raise HTTPException(404, "Project not found.")
-            can_delete = user_id is not None and (is_admin or user_id == card[0])
-            if not card[1] and user_id != card[0]:
+            owner_id, public = card
+            read_only = not public and user_id != owner_id
+            if read_only and (not is_admin or writing):
                 raise HTTPException(404, "Project not found.")
-            yield cursor, user_id, username, can_delete
+            can_post = user_id is not None and not read_only
+            can_delete = can_post and (is_admin or user_id == owner_id)
+            yield cursor, user_id, username, can_post, can_delete
     except HTTPException:
         raise
     except Exception as exc:
@@ -78,7 +81,7 @@ def list_comments(
     if "authorization" in request.headers and not token:
         raise invalid_session()
     response.headers["Cache-Control"] = "private, no-store"
-    with _discussion(card_id, token) as (cursor, user_id, _, can_delete):
+    with _discussion(card_id, token) as (cursor, _, _, can_post, can_delete):
         cursor.execute(
             """
             SELECT c.id, u.Username, c.body, c.created_at
@@ -95,14 +98,14 @@ def list_comments(
                 for id_, name, body, created_at in rows[:PAGE_SIZE]
             ],
             "can_delete": can_delete,
-            "can_post": user_id is not None,
+            "can_post": can_post,
             "has_more": len(rows) > PAGE_SIZE,
         }
 
 
 @card_comments_router.post("", status_code=201)
 def post_comment(card_id: PositiveInt, comment: NewComment, token: str = Depends(bearer_token)):
-    with _discussion(card_id, token, writing=True) as (cursor, user_id, username, _):
+    with _discussion(card_id, token, writing=True) as (cursor, user_id, username, _, _):
         cursor.execute(
             """
             INSERT INTO card_comments (card_id, user_id, body)
@@ -116,7 +119,7 @@ def post_comment(card_id: PositiveInt, comment: NewComment, token: str = Depends
 
 @card_comments_router.delete("/{comment_id}")
 def delete_comment(card_id: PositiveInt, comment_id: PositiveInt, token: str = Depends(bearer_token)):
-    with _discussion(card_id, token, writing=True) as (cursor, _, _, can_delete):
+    with _discussion(card_id, token, writing=True) as (cursor, _, _, _, can_delete):
         if not can_delete:
             raise HTTPException(403, "Only the project creator or an administrator can delete comments.")
         cursor.execute(

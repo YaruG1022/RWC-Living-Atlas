@@ -3,6 +3,7 @@ import psycopg2
 from custom_layer_schema import ensure_custom_layer_schema
 from card_link_schema import ensure_card_link_schema
 from card_comment_schema import ensure_card_comment_schema
+from workspace_schema import ensure_workspace_schema
 from email_two_factor import ensure_email_two_factor_schema
 from psycopg2 import OperationalError, errorcodes, errors
 from psycopg2.pool import ThreadedConnectionPool
@@ -292,6 +293,7 @@ def _ensure_schema():
                 ADD COLUMN IF NOT EXISTS research JSONB NOT NULL DEFAULT '{}'::jsonb,
                 ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
         """)
+        ensure_workspace_schema(cur)
 
         # Permalinks must never point to another project after a deletion.
         # Seed from legacy IDs under the Cards DDL lock and never move back.

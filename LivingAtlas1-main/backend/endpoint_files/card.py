@@ -283,6 +283,7 @@ async def upload_form(
     cardID: Optional[int] = Form(None, gt=0),
     is_public: Optional[bool] = Form(None),
     research: Optional[str] = Form(None),
+    original_research: Optional[str] = Form(None),
     gallery_layout: Optional[str] = Form(None),
     gallery_image_ids: Optional[str] = Form(None),
     category: Optional[str] = Form("None"),
@@ -415,6 +416,18 @@ async def upload_form(
             userID = requester_id
             if is_public is None:
                 is_public = True
+
+        # Compare the research snapshot under the card lock. Gallery edits
+        # also move updated_at and shouldn't invalidate the owner's own form.
+        if update and original_research is not None:
+            try:
+                original = json.loads(original_research)
+            except (ValueError, RecursionError):
+                raise HTTPException(422, "Invalid research snapshot.") from None
+            if not isinstance(original, dict):
+                raise HTTPException(422, "Invalid research snapshot.")
+            if original != saved_research:
+                raise HTTPException(409, "Research details changed. Reload the project before saving.")
 
         # The row lock on edits protects partial updates and date validation.
         research_json = json.dumps(merge_research(research, saved_research if update else None))

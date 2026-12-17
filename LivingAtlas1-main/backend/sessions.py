@@ -67,6 +67,9 @@ def require_account(cursor, token, *, lock_user=False):
     if lock_user:
         # Match sign-in and suspension: acquire the table lock before the user
         # row, so updating a profile never has to upgrade a lock mid-write.
+        # NO KEY UPDATE still serializes suspension and role changes, while
+        # allowing a concurrent project's notifications to reference this
+        # recipient via a foreign key without waiting on its account lock.
         cursor.execute("LOCK TABLE Users IN ROW EXCLUSIVE MODE")
     cursor.execute(
         """
@@ -75,7 +78,7 @@ def require_account(cursor, token, *, lock_user=False):
         JOIN Users u ON u.UserID = t.UserID
         WHERE t.TokenHash = %s AND t.Purpose = 'session' AND t.ExpiresAt > statement_timestamp()
           AND NOT u.Is_Suspended
-        """ + (" FOR UPDATE OF u" if lock_user else ""),
+        """ + (" FOR NO KEY UPDATE OF u" if lock_user else ""),
         (_token_hash(token),),
     )
     account = cursor.fetchone()
@@ -112,9 +115,11 @@ def require_write_account(cursor, token, *, email=None):
 
     # A logout, password reset or suspension could have revoked this session
     # while we waited for the user row. Keep the token valid through the write.
+    # Bind the verified actor for the project update trigger. The setting
+    # expires on commit or rollback, even when the connection is pooled.
     cursor.execute(
         """
-        SELECT 1 FROM AccountTokens
+        SELECT set_config('living_atlas.actor_id', UserID::text, TRUE) FROM AccountTokens
         WHERE TokenHash = %s AND UserID = %s AND Purpose = 'session'
           AND ExpiresAt > statement_timestamp()
         FOR SHARE

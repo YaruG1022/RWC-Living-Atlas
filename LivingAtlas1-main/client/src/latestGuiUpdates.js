@@ -164,7 +164,8 @@ export const guiReleases = [
                 title: 'Project Links and Citations',
                 items: [
                     'Choose Copy link to share a stable project address. The link still works after a title change and respects project visibility.',
-                    'Use Cite for an APA or BibTeX reference, Export metadata for a JSON file, or View on map to locate the project. The PDF download also includes research details.',
+                    'Open Cite and choose APA or BibTeX. The Copy citation button now lines up with the format menu.',
+                    'Use Export metadata for a JSON file or View on map to locate the project. The PDF download also includes research details.',
                 ],
             },
             {

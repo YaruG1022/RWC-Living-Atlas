@@ -5,6 +5,7 @@ import { faUserCircle } from '@fortawesome/free-solid-svg-icons';
 import api from './api.js';
 import { uploadedImageUrl } from './imageUploads';
 import './Navbar.css';
+import WorkspaceNav from './WorkspaceNav';
 import { SHOW_LEGACY_ORGANIZATION_LOGO } from './branding';
 
 function Navbar({ isLoggedIn, isAdmin, username, email, onLogout }) {
@@ -80,7 +81,7 @@ function Navbar({ isLoggedIn, isAdmin, username, email, onLogout }) {
   console.log("Username:", username);
 
   return (
-    <nav className="navbar" data-onboarding-target="navbar-root">
+    <nav className={isLoggedIn ? 'navbar navbar-signed-in' : 'navbar'} data-onboarding-target="navbar-root">
       <Link to="/" data-onboarding-target="navbar-brand">
         <h1>RWC Living Atlas</h1>
       </Link>
@@ -113,6 +114,8 @@ function Navbar({ isLoggedIn, isAdmin, username, email, onLogout }) {
             <Link to="/login" data-onboarding-target="navbar-auth-link" className={location.pathname === '/login' ? 'active' : ''}>Login</Link>
           </li>
         )}
+        {isLoggedIn && <WorkspaceNav key={email} active={location.pathname === '/workspace'}
+          onNavigate={() => setIsModalOpen(false)} />}
         {isLoggedIn && (
           <li
               className={`profile-button ${isModalOpen ? 'active' : ''}`}
@@ -141,6 +144,15 @@ function Navbar({ isLoggedIn, isAdmin, username, email, onLogout }) {
                   </div>
                 </div>
                 <ul>
+                  <li>
+                    <Link to="/workspace" onClick={() => setIsModalOpen(false)}>My Workspace</Link>
+                  </li>
+                  {['About', 'Contact', 'Updates', 'User Manual'].map((title, index) => (
+                    <li key={title} className="profile-mobile-link">
+                      <Link to={['/about', '/contact', '/update-history', '/user-manual'][index]}
+                        onClick={() => setIsModalOpen(false)}>{title}</Link>
+                    </li>
+                  ))}
                   <li>
                     <Link to="/profile" onClick={() => setIsModalOpen(false)}>Profile</Link>
                   </li>

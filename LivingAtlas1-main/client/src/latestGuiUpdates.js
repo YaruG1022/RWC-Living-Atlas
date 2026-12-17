@@ -143,12 +143,84 @@ const novemberGuiUpdates = [
 // Newest first. Earlier September releases remain in their existing sections.
 export const guiReleases = [
     {
+        date: '12/16/2026',
+        groups: [
+            {
+                title: 'My Workspace',
+                items: [
+                    'Sign in and open Workspace to find your projects, collaborations, saved projects and comments. Resume a draft from this tab or go straight to My layers.',
+                    'Choose Save search in the Projects panel to reuse keywords and filters. Recently viewed shows up to 12 projects you can still open.',
+                ],
+            },
+            {
+                title: 'Project Updates and Notifications',
+                items: [
+                    'Choose Follow on another member’s public project to receive updates and new comments. On that project, choose Following to change comment notifications or unfollow.',
+                    'The bell shows unread activity. Creators receive new comments and team updates. Open a notification to visit the project or discussion, and mark one or all as read.',
+                ],
+            },
+            {
+                title: 'Research Collaboration',
+                items: [
+                    'Creators can open Manage team on a public project and invite an Atlas member by username. In My Workspace, open Invitations to accept or decline. Find accepted projects under Collaborations and choose Edit research on the project.',
+                    'Research editors can change the research fields only. If someone saves a change first, review the latest version before saving again.',
+                    'Making a project private or transferring ownership ends follows, invitations and editor access. Only the creator and administrators can view a private project.',
+                ],
+            },
+            {
+                title: 'Project Gallery',
+                items: ['A subtle border separates each project image from the surrounding panel.'],
+            },
+            {
+                title: 'Azure to AWS Migration Preparation',
+                items: [
+                    'We prepared Living Atlas and Atlas Helper for a future move from Azure to Amazon Web Services (AWS) managed by Washington State University. We tested copying and verifying project records, images and attachments locally. No live data moved, and you do not need to upload files again.',
+                ],
+            },
+        ],
+    },
+    {
+        date: '12/15/2026',
+        groups: [
+            {
+                title: 'Advanced Project Search',
+                items: [
+                    'Search across project titles, descriptions, tags, people, organizations and research details. Words can match different fields in the same project.',
+                    'Open Filter to combine a topic, study area, researcher, organization, methodology, status or data availability. Research years match overlapping studies, regardless of when they were posted.',
+                    'Remove one filter at a time or choose Clear all. The result count reflects the active filters and map scope.',
+                ],
+            },
+            {
+                title: 'Research Details',
+                items: [
+                    'Open Research details when creating or editing a project. The 15 optional fields cover the study period, status, area, team, research questions, methods, variables and more. New project drafts retain these details.',
+                    'Describe how to obtain and reuse data. Add a license, datasets, publications and a digital object identifier (DOI). Project details now group related information and distinguish study years from posting and update dates.',
+                ],
+            },
+            {
+                title: 'Project Links and Citations',
+                items: [
+                    'Choose Copy link to share a stable project address. The link still works after a title change and respects project visibility.',
+                    'Open Cite and choose APA or BibTeX. The Copy citation button now lines up with the format menu.',
+                    'Use Export metadata for a JSON file or View on map to locate the project. The PDF download also includes research details.',
+                ],
+            },
+            {
+                title: 'Administrator Access to Private Projects',
+                items: [
+                    'Administrators can now view private projects, including their locations, images, attachments, linked layers and discussions. Only the creator can edit or delete a private project or manage its comments.',
+                    'Other members and visitors cannot open a private project, even with its link.',
+                ],
+            },
+        ],
+    },
+    {
         date: '12/12/2026',
         groups: [
             {
                 title: 'Private Projects',
                 items: [
-                    'Only the creator can open a private project, even through a direct link. Search, profiles, the map, tags, photos, files, comments and linked layers all follow this rule.',
+                    'Private projects were restricted to the creator across search, profiles, the map, tags, photos, files, comments and linked layers. The December 15 update added read access for administrators.',
                     'New projects start as Public. Check Visibility at the top of the form or beside Submit before sharing locations, contact details or files.',
                 ],
             },

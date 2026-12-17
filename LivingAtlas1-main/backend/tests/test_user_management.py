@@ -55,7 +55,7 @@ class UserManagementTests(unittest.IsolatedAsyncioTestCase):
         self.cursor.fetchone.side_effect = [self.admin, None]
         request = await self.client.post("/user_preferences", headers=self.headers, json=payload)
         self.assertEqual(request.status_code, 401)
-        self.assertIn("FOR UPDATE OF u", self.cursor.execute.call_args_list[1].args[0])
+        self.assertIn("FOR NO KEY UPDATE OF u", self.cursor.execute.call_args_list[1].args[0])
         self.assertIn("FOR SHARE", self.cursor.execute.call_args.args[0])
         self.assertFalse(any("INSERT" in call.args[0] for call in self.cursor.execute.call_args_list))
 

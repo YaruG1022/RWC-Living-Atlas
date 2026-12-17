@@ -6,14 +6,24 @@ import logging
 from fastapi import HTTPException
 
 from database import get_request_connection, release_request_connection
-from sessions import viewer_user_id
+from sessions import require_account
 
 
 logger = logging.getLogger(__name__)
 
-# Apply this before aggregating, sorting or paging. A missing viewer ID matches
-# no owner, and administrators have no special access to private projects.
-VISIBLE_PROJECT = "(COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s)"
+# Apply this before aggregating, sorting or paging. Administrators can
+# inspect private projects, but only their creators can change them.
+VISIBLE_PROJECT = "(COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s)"
+EDITABLE_PROJECT = """(COALESCE(c.UserID = %(viewer_id)s, FALSE)
+    OR (%(viewer_admin)s AND COALESCE(c.is_public, TRUE)))"""
+
+
+def project_viewer(cursor, token):
+    """Bind both decisions to the active account, never client identity hints."""
+    if not token:
+        return {"viewer_id": None, "viewer_admin": False}
+    user_id, _, is_admin = require_account(cursor, token)
+    return {"viewer_id": user_id, "viewer_admin": is_admin}
 
 
 @contextmanager
@@ -37,12 +47,12 @@ def read_cursor():
 def project_reader(response, token):
     response.headers["Cache-Control"] = "private, no-store"
     with read_cursor() as cursor:
-        yield cursor, viewer_user_id(cursor, token)
+        yield cursor, project_viewer(cursor, token)
 
 
 # Use the same projection for filtered and unfiltered cards. An owner editing
 # search results must retain the original visibility, gallery and geometry.
-_PROJECTS = """
+_PROJECTS = f"""
     SELECT
         u.Username,
         u.Email,
@@ -51,7 +61,7 @@ _PROJECTS = """
         c.Title,
         c.CardID,
         cat.CategoryLabel,
-        COALESCE(c.DatePosted, CURRENT_DATE) AS DatePosted,
+        c.DatePosted,
         c.Description,
         c.Organization,
         c.Funding,
@@ -116,9 +126,10 @@ _PROJECTS = """
         ) AS polygon_vertices,
         COALESCE(c.is_public, TRUE) AS is_public,
         COALESCE(c.GalleryLayout, 'featured') AS gallery_layout,
-        c.GalleryImageIDs AS gallery_image_ids
+        c.GalleryImageIDs AS gallery_image_ids,
+        c.research, c.updated_at, {EDITABLE_PROJECT} AS can_edit
     FROM Cards c
-    INNER JOIN Categories cat ON c.CategoryID = cat.CategoryID
+    LEFT JOIN Categories cat ON c.CategoryID = cat.CategoryID
     LEFT JOIN Files f ON c.CardID = f.CardID
     LEFT JOIN CardTags ct ON c.CardID = ct.CardID
     LEFT JOIN Tags t ON ct.TagID = t.TagID
@@ -128,7 +139,7 @@ _COLUMNS = (
     "username", "email", "contact_email", "name", "title", "cardID", "category", "date", "description",
     "org", "funding", "link", "link_text", "tags", "latitude", "longitude", "thumbnail_link",
     "location_type", "polygon_fill_color", "polygon_line_style", "images", "files", "polygon_vertices",
-    "is_public", "gallery_layout", "gallery_image_ids",
+    "is_public", "gallery_layout", "gallery_image_ids", "research", "updated_at", "can_edit",
 )
 
 
@@ -150,16 +161,32 @@ def _ordering(sort, params):
     return "c.CardID DESC"
 
 
-def list_projects(response, token, *, title=None, username=None, category=None,
+def list_projects(response, token, *, title=None, username=None, category=None, card_id=None,
                   tags=None, sort=None, limit=None, offset=0):
     conditions = [VISIBLE_PROJECT]
     params = {"limit": limit, "offset": offset}
+    if card_id is not None:
+        conditions.append("c.CardID = %(card_id)s")
+        params["card_id"] = card_id
     if username is not None:
         conditions.append("u.Username = %(username)s")
         params["username"] = username
-    if title:
-        conditions.append("c.Title ILIKE %(title)s")
-        params["title"] = f"%{title}%"
+    words = (title or "").split()
+    if words:
+        # All terms must match, in any order. Search values, not JSON keys
+        # or HTML tags. Keep tag aggregation independent of the tag filter.
+        conditions.append("""
+            CONCAT_WS(' ', c.Title, c.Name, u.Username, c.Organization, cat.CategoryLabel,
+                regexp_replace(c.Description, '<[^>]*>', ' ', 'g'),
+                (SELECT string_agg(value, ' ') FROM jsonb_each_text(c.research)),
+                (SELECT string_agg(tag.TagLabel, ' ') FROM CardTags link
+                 JOIN Tags tag ON tag.TagID = link.TagID WHERE link.CardID = c.CardID)
+            ) ILIKE ALL (%(words)s)
+        """)
+        params["words"] = [
+            "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            for word in dict.fromkeys(words)
+        ]
     if category:
         conditions.append("LOWER(cat.CategoryLabel) = LOWER(%(category)s)")
         params["category"] = category
@@ -181,8 +208,8 @@ def list_projects(response, token, *, title=None, username=None, category=None,
         ORDER BY {order}
         LIMIT %(limit)s OFFSET %(offset)s
     """
-    with project_reader(response, token) as (cursor, viewer_id):
-        cursor.execute(query, {**params, "viewer_id": viewer_id})
+    with project_reader(response, token) as (cursor, viewer):
+        cursor.execute(query, {**params, **viewer})
         rows = cursor.fetchall()
 
     cards = [dict(zip(_COLUMNS, row)) for row in rows]

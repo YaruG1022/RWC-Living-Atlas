@@ -6,6 +6,7 @@ import About from './About';
 import Contact from './Contact';
 import Login from './Login';
 import Profile from './Profile';
+import Workspace from './Workspace';
 import Navbar from './Navbar';
 import Signup from './Signup';
 import Administration from './Administration';
@@ -128,7 +129,7 @@ function App() {
     <Router>
       <Navbar isLoggedIn={isLoggedIn} isAdmin={isAdmin} username={username} email={email} onLogout={handleLogout} />
       <Switch>
-        <Route exact path="/">
+        <Route exact path={['/', '/projects/:projectId']}>
           <Home key={isLoggedIn ? email : 'guest'} isLoggedIn={isLoggedIn} username={username} email={email} isAdmin={isAdmin} />
         </Route>
         <Route path="/about" component={About} />
@@ -148,6 +149,10 @@ function App() {
             isAdmin={isAdmin}
             setIsAdmin={setIsAdmin}
           />
+        </Route>
+        <Route exact path="/workspace">
+          {isLoggedIn ? <Workspace key={email} username={username} email={email} /> :
+            <Redirect to={{ pathname: '/login', state: { workspace: true } }} />}
         </Route>
         <Route path="/profile">
           {isLoggedIn ? (

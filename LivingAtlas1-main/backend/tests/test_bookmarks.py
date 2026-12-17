@@ -82,8 +82,8 @@ class BookmarkTests(unittest.IsolatedAsyncioTestCase):
         response = await self.request("/bookmarkCard", headers=self.headers, user_id="888")
         self.assertEqual(response.status_code, 200)
         visible, insert = self.cursor.execute.call_args_list[-2:]
-        self.assertIn("COALESCE(is_public, TRUE) OR UserID = %s", visible.args[0])
-        self.assertEqual(visible.args[1], (42, 17))
+        self.assertIn("COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s", visible.args[0])
+        self.assertEqual(visible.args[1], {"card_id": 42, "viewer_id": 17, "viewer_admin": False})
         self.assertIn("INSERT INTO Favorites", insert.args[0])
         self.assertIn("ON CONFLICT DO NOTHING", insert.args[0])
         self.assertEqual(insert.args[1], (17, 42))
@@ -110,8 +110,8 @@ class BookmarkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json(), {"bookmarkedCards": [{"cardID": 42}, {"cardID": 91}]})
         self.assertIn("no-store", response.headers["cache-control"])
         sql, params = self.cursor.execute.call_args.args
-        self.assertIn("COALESCE(c.is_public, TRUE) OR c.UserID = f.UserID", sql)
-        self.assertEqual(params, (17,))
+        self.assertIn("f.UserID = %(viewer_id)s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s)", sql)
+        self.assertEqual(params, {"viewer_id": 17, "viewer_admin": False})
 
     async def test_pool_exhaustion_and_database_errors_hide_internal_details(self):
         self.db.get_request_connection.return_value = None

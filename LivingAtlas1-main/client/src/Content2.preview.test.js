@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Content2 from './Content2';
 import api from './api';
@@ -20,7 +20,7 @@ const props = {
     filterCondition: '', searchCondition: '', CategoryCondition: '', sortCondition: '', boundCondition: ''
 };
 const view = overrides => <MemoryRouter><Content2 {...props} {...overrides} /></MemoryRouter>;
-const preview = () => document.querySelector('.card-list-hover-preview');
+const preview = () => screen.queryByTestId('project-hover-preview');
 const advance = ms => act(() => jest.advanceTimersByTime(ms));
 
 beforeEach(() => {
@@ -35,9 +35,12 @@ beforeEach(() => {
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 test('pins in selection order, and re-pinning moves a card behind earlier pins', async () => {
-    const {container} = await setup({initialCardViewMode: 'grid', isLoggedIn: true});
-    const wrappers = () => [...container.querySelectorAll('.card-grid-wrapper')];
-    const pin = title => fireEvent.click(wrappers().find(row => row.textContent.includes(title)).querySelector('.card-grid-pin-btn'));
+    await setup({initialCardViewMode: 'grid', isLoggedIn: true});
+    const wrappers = () => screen.getAllByRole('listitem');
+    const pin = title => {
+        const row = wrappers().find(item => item.textContent.includes(title));
+        fireEvent.click(within(row).getByRole('button', { name: /Pin to top|Unpin/ }));
+    };
     pin('Basin');
     pin('River');
     expect(wrappers().map(row => row.textContent)).toEqual(['Basin preview', 'River preview']);
@@ -50,15 +53,15 @@ test('pins in selection order, and re-pinning moves a card behind earlier pins',
 
 test('restores pin chronology in list view when the dataset order differs', async () => {
     localStorage.setItem('pinned_card_ids', JSON.stringify([2, 99, 1]));
-    const {container} = await setup();
-    expect([...container.querySelectorAll('.card-list-item')].map(row => row.querySelector('.card-list-item-title').textContent)).toEqual(['Basin', 'River']);
+    await setup();
+    expect(screen.getAllByRole('button', { name: /Basin|River/ }).map(button => button.textContent)).toEqual(['Basin', 'River']);
     expect(JSON.parse(localStorage.getItem('pinned_card_ids'))).toEqual([2, 99, 1]);
 });
 
 async function setup(overrides) {
-    const result = render(view(overrides));
+    const utils = render(view(overrides));
     await act(async () => { await Promise.resolve(); });
-    return {...result, row: result.container.querySelector('.card-list-item')};
+    return {...utils, row: screen.queryAllByRole('listitem')[0]};
 }
 
 test('a guest does not use or overwrite the account stored for another tab', async () => {
@@ -109,6 +112,9 @@ test('session expiry removes private results and bookmarks from the project pane
 
 test('shows the grid card after 500ms on the map side and dismisses on leave', async () => {
     const {row} = await setup();
+    expect(preview()).toBeEmptyDOMElement();
+    expect(screen.queryByText('River preview')).toBeNull();
+    expect(screen.queryByText('Basin preview')).toBeNull();
     fireEvent.mouseEnter(row);
     advance(499);
     expect(preview().style.display).toBe('none');
@@ -118,6 +124,7 @@ test('shows the grid card after 500ms on the map side and dismisses on leave', a
     expect(preview().textContent).toContain('River preview');
     fireEvent.mouseLeave(row);
     expect(preview().style.display).toBe('none');
+    expect(screen.queryByText('River preview')).toBeNull();
 });
 
 test('leaving before the delay prevents a stale preview', async () => {
@@ -130,28 +137,28 @@ test('leaving before the delay prevents a stale preview', async () => {
 });
 
 test('moving between rows cancels the earlier card timer', async () => {
-    const {container, row} = await setup();
+    const {row} = await setup();
     fireEvent.mouseEnter(row);
     advance(300);
     fireEvent.mouseLeave(row);
-    fireEvent.mouseEnter(container.querySelectorAll('.card-list-item')[1]);
+    fireEvent.mouseEnter(screen.getAllByRole('listitem')[1]);
     advance(200);
-    expect([...document.querySelectorAll('.card-list-hover-preview')].every(e => e.style.display === 'none')).toBe(true);
+    expect(preview()).not.toBeVisible();
     advance(300);
-    const visible = [...document.querySelectorAll('.card-list-hover-preview')].filter(e => e.style.display !== 'none');
-    expect(visible).toHaveLength(1);
-    expect(visible[0].textContent).toContain('Basin preview');
+    expect(preview()).toBeVisible();
+    expect(preview()).toHaveTextContent('Basin preview');
+    expect(screen.queryByText('River preview')).toBeNull();
     fireEvent.resize(window);
-    expect(visible[0].style.display).toBe('none');
+    expect(preview()).not.toBeVisible();
 });
 
 test('left panel previews appear on the right and scrolling clears them', async () => {
     HTMLElement.prototype.getBoundingClientRect.mockReturnValue({left: 50, right: 360, top: 180, bottom: 700, width: 310, height: 520});
-    const {row, container} = await setup({cardPanelSide: 'left'});
+    const {row} = await setup({cardPanelSide: 'left'});
     fireEvent.mouseEnter(row);
     advance(500);
     expect(preview().style.left).toBe('368px');
-    fireEvent.scroll(container.querySelector('.card-container'));
+    fireEvent.scroll(screen.getByRole('list', { name: 'Project results' }));
     expect(preview().style.display).toBe('none');
 });
 
@@ -162,7 +169,7 @@ test('switching view or unmounting cancels pending previews', async () => {
     advance(500);
     expect(preview()).toBeNull();
     fireEvent.click(screen.getByTitle('List View'));
-    fireEvent.mouseEnter(document.querySelector('.card-list-item'));
+    fireEvent.mouseEnter(screen.getAllByRole('listitem')[0]);
     unmount();
     advance(500);
     expect(preview()).toBeNull();

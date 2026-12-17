@@ -117,7 +117,7 @@
         },
         {
           "type": "text",
-          "text": " bell to open the latest update popup; a dot marks an unseen update. Close it with its close button or backdrop. Click "
+          "text": " bell to see app updates. A dot marks an unseen update. Expand a date to read earlier changes. The bell in the top bar shows your personal project notifications after you sign in. For the full update history, choose "
         },
         {
           "type": "strong",
@@ -130,7 +130,7 @@
         },
         {
           "type": "text",
-          "text": " in the top navigation bar to read the full dated release history. The manual and update history are available without login."
+          "text": " in the top bar or, on smaller screens after signing in, in the avatar menu. You can read the manual and update history without signing in."
         }
       ]
     }

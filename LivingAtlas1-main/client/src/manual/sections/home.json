@@ -59,7 +59,7 @@
         },
         {
           "type": "text",
-          "text": " is a research entry with a map location, description, links, images and files. Anyone can browse public projects and ArcGIS layers. Sign in to create projects, save favorites, pin projects and use Custom Layers. Only the creator can see a private project. Administrators can manage public projects and user accounts."
+          "text": " is a research entry with a map location, study details, links, images and files. Anyone can browse public projects and ArcGIS layers. Sign in to create projects, save favorites, pin projects and use Custom Layers. Open My Workspace from the folder icon to follow your research, review invitations and find saved searches. Private projects are visible to the creator and administrators. Only the creator can edit or delete a private project."
         }
       ]
     }

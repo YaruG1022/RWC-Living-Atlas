@@ -6,7 +6,8 @@ Provides APIs to manage images in the CardImages table
 from fastapi import Depends, APIRouter, UploadFile, File, HTTPException, Form, Body
 from fastapi.responses import Response, FileResponse, StreamingResponse
 from database import cur, get_request_connection, release_request_connection
-from sessions import bearer_token, optional_bearer_token, require_write_account, require_project_editor, viewer_user_id
+from project_reads import VISIBLE_PROJECT, project_viewer
+from sessions import bearer_token, optional_bearer_token, require_write_account, require_project_editor
 from urllib.parse import urlparse, unquote, quote
 from typing import Optional
 import os
@@ -98,23 +99,19 @@ def image_preview(image: UploadFile = File(...)):
     return Response(display, media_type='image/webp')
 
 
-def _should_sync_thumbnail_with_gallery(card_id: int, cursor) -> bool:
-    cursor.execute("SELECT COALESCE(LocationType, 'point') FROM Cards WHERE CardID = %s", (card_id,))
-    row = cursor.fetchone()
-    return not row or row[0] != 'image'
-
-
 def sync_gallery_thumbnail(card_id: int, *, cursor=None):
+    """Record a gallery change without replacing an image overlay's map asset."""
     cursor = cur if cursor is None else cursor
-    if _should_sync_thumbnail_with_gallery(card_id, cursor):
-        cursor.execute("""
-            UPDATE Cards c SET Thumbnail_Link = COALESCE((
+    cursor.execute("""
+        UPDATE Cards c SET updated_at = statement_timestamp(),
+            Thumbnail_Link = CASE WHEN c.LocationType = 'image' THEN c.Thumbnail_Link ELSE COALESCE((
                 SELECT ImageURL FROM CardImages WHERE CardID = %s
                 ORDER BY COALESCE(array_position(ARRAY(
                     SELECT jsonb_array_elements_text(COALESCE(c.GalleryImageIDs, '[]'::jsonb))
                 ), ImageID::text), 2147483647), DisplayOrder, ImageID LIMIT 1
-            ), '') WHERE CardID = %s
-        """, (card_id, card_id))
+            ), '') END
+        WHERE c.CardID = %s
+    """, (card_id, card_id))
 
 @images_router.post("/uploadCardImage")
 async def upload_card_image(
@@ -392,12 +389,12 @@ async def get_card_images(cardID: int, token=Depends(optional_bearer_token), dat
         List of images sorted by DisplayOrder
     """
     _, cur = database
-    viewer = viewer_user_id(cur, token)
+    viewer = project_viewer(cur, token)
     try:
-        cur.execute("""
-            SELECT COALESCE(GalleryLayout, 'featured'), GalleryImageIDs FROM Cards
-            WHERE CardID = %s AND (COALESCE(is_public, TRUE) OR UserID = %s) FOR SHARE
-        """, (cardID, viewer))
+        cur.execute(f"""
+            SELECT COALESCE(GalleryLayout, 'featured'), GalleryImageIDs FROM Cards c
+            WHERE c.CardID = %(card_id)s AND {VISIBLE_PROJECT} FOR SHARE
+        """, {**viewer, "card_id": cardID})
         card = cur.fetchone()
         if not card:
             raise HTTPException(status_code=404, detail="Card not found")
@@ -472,11 +469,11 @@ def _image_response(url):
 @images_router.get("/cardImageProxy/{image_id}")
 def proxy_card_image(image_id: int, token=Depends(optional_bearer_token), database=Depends(_image_store)):
     _, cursor = database
-    viewer = viewer_user_id(cursor, token)
-    cursor.execute("""
+    viewer = project_viewer(cursor, token)
+    cursor.execute(f"""
         SELECT i.ImageURL FROM CardImages i JOIN Cards c ON c.CardID = i.CardID
-        WHERE i.ImageID = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %s)
-    """, (image_id, viewer))
+        WHERE i.ImageID = %(image_id)s AND {VISIBLE_PROJECT}
+    """, {**viewer, "image_id": image_id})
     row = cursor.fetchone()
     if not row:
         raise HTTPException(404, "Image not found.")
@@ -485,18 +482,18 @@ def proxy_card_image(image_id: int, token=Depends(optional_bearer_token), databa
 
 def _authorized_image(url, token, database):
     _, cursor = database
-    viewer = viewer_user_id(cursor, token)
-    cursor.execute("""
+    viewer = project_viewer(cursor, token)
+    cursor.execute(f"""
         SELECT 1 FROM Cards c
-        WHERE c.Thumbnail_Link = %(url)s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer)s)
+        WHERE c.Thumbnail_Link = %(url)s AND {VISIBLE_PROJECT}
         UNION ALL
         SELECT 1 FROM CardImages i JOIN Cards c ON c.CardID = i.CardID
         WHERE (i.ImageURL = %(url)s OR i.OriginalURL = %(url)s)
-          AND (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer)s)
+          AND {VISIBLE_PROJECT}
         UNION ALL
         SELECT 1 FROM Users WHERE profile_image = %(url)s
         LIMIT 1
-    """, {"url": url, "viewer": viewer})
+    """, {**viewer, "url": url})
     if not cursor.fetchone():
         raise HTTPException(404, "Image not found.")
     return _image_response(url)

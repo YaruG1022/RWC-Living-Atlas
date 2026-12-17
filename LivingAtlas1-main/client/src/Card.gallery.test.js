@@ -40,7 +40,7 @@ beforeEach(() => {
     savedCard = { cardID: 101, title: 'Gallery fixture', username: 'fixture', email: 'fixture@example.invalid', name: 'Fixture', category: 'River', latitude: 46, longitude: -117, images: originalImages, gallery_layout: 'grid-3' };
     api.get.mockImplementation(url => Promise.resolve({ data: url.startsWith('/cardImages/')
         ? { images: savedCard.images, galleryLayout: savedCard.gallery_layout, galleryImageIDs: savedCard.gallery_image_ids }
-        : url.startsWith('/allCards') ? { data: [savedCard] } : { data: [] } }));
+        : url === '/card/101' ? savedCard : { data: [] } }));
     api.post.mockResolvedValue({ data: {} });
     api.put.mockResolvedValue({ data: {} });
     api.delete.mockResolvedValue({ data: {} });

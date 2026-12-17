@@ -60,7 +60,10 @@ function Login({ email, setEmail, password, setPassword, message, setMessage, is
         setUsername(name);
         setEmail(accountEmail);
         setIsAdmin(resolvedIsAdmin);
-        history.push('/');
+        const projectPath = history.location?.state?.projectPath;
+        if (history.location?.state?.workspace === true) history.replace('/workspace');
+        else if (/^\/projects\/[1-9]\d*$/.test(projectPath)) history.replace(projectPath);
+        else history.push('/');
     };
 
     const cancelVerification = () => {

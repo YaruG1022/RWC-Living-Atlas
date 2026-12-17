@@ -63,7 +63,7 @@ def get_card_context(question: str, max_cards: int = 12, force: bool = False) ->
     list would otherwise reject perfectly good queries like "salmon habitat".
 
     Security: queries only public card columns (no username/email/password and no
-    Users join) and excludes uploader-only (private) cards.
+    Users join) and excludes all private cards, even for administrators.
     """
     if not force and not _looks_like_card_question(question):
         return ""

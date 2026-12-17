@@ -177,6 +177,16 @@ class PostgreSQLContracts(unittest.TestCase):
 
             self.assertEqual(self.request("POST", public, json={"body": "Guest"}).status_code, 401)
             self.assertTrue(self.request("GET", private, headers=owner).json()["can_delete"])
+            note = self.request("POST", private, headers=owner, json={"body": "Survey note"})
+            self.assertEqual(note.status_code, 201)
+            private_note = f"{private}/{note.json()['id']}"
+            admin_view = self.request("GET", private, headers=admin).json()
+            self.assertFalse(admin_view["can_post"])
+            self.assertFalse(admin_view["can_delete"])
+            self.assertIn(note.json(), admin_view["comments"])
+            self.assertEqual(self.request("DELETE", private_note, headers=admin).status_code, 404)
+            self.assertIn(note.json(), self.request("GET", private, headers=owner).json()["comments"])
+            self.assertEqual(self.request("DELETE", private_note, headers=owner).status_code, 200)
             for other in (member, admin):
                 self.assertEqual(self.request("POST", private, headers=other, json={"body": "Denied"}).status_code, 404)
 
@@ -460,6 +470,8 @@ class PostgreSQLContracts(unittest.TestCase):
         self.assertEqual(cards[0]["gallery_layout"], "featured")
         self.assertEqual(cards[0]["polygon_vertices"], [])
         self.assertEqual(cards[0]["images"], [])
+        self.assertEqual(cards[0]["research"], {})
+        self.assertIsNone(cards[0]["updated_at"])
 
         for path in ("/cards/summary", "/atlas/summary/taxonomy", "/atlas/summary"):
             response = self.request("GET", path, params={"q": "list projects", "force": True})
@@ -482,25 +494,80 @@ class PostgreSQLContracts(unittest.TestCase):
                  patch("endpoint_files.images._image_response", return_value={}) as image_read:
                 for role, headers in viewers:
                     with self.subTest(viewer=role):
-                        self.check_project_views(headers, role == "owner", owner_email)
-                        if role != "owner":
+                        self.check_project_views(headers, role, owner_email)
+                        if role not in {"owner", "admin"}:
                             file_read.assert_not_called()
                             image_read.assert_not_called()
-                file_read.assert_called_once()
+                self.assertEqual(file_read.call_count, 2)
                 self.assertTrue(image_read.called)
         finally:
             with self.database.conn, self.database.conn.cursor() as cursor:
                 cursor.execute("DELETE FROM Users WHERE UserID IN (801, 802)")
 
-    def check_project_views(self, headers, is_owner, owner_email):
+    def test_research_search_edit_and_permalink_lifecycle(self):
+        # The legacy fixtures inserted explicit IDs, as a database import would.
+        self.database._ensure_schema()
+        owner = self.sign_in("ci_owner@example.invalid")
+        fields = {
+            "name": "Morgan", "username": "ci_owner", "email": "ci_owner@example.invalid",
+            "title": "Telemetry study", "org": "Watershed lab", "latitude": 46, "longitude": -117,
+            "description": "<p>Salmon survey</p>", "defer_images": "true",
+            "research": '{"start_year":2019,"end_year":2024,"study_area":"Yakima","variables":"10%"}',
+        }
+        ids = []
+
+        def create():
+            response = self.request("POST", "/uploadForm", headers=owner, data=fields)
+            self.assertEqual(response.status_code, 200, response.text)
+            ids.append(response.json()["card_id"])
+            return ids[-1]
+
+        try:
+            first = create()
+            detail = f"/card/{first}"
+            original = self.request("GET", detail).json()
+            self.assertEqual(original["research"]["start_year"], 2019)
+            self.assertIsNotNone(original["updated_at"])
+            for words, expected in [("10% YAKIMA morgan salmon watershed", [first]),
+                                    ("10% 20%", []), ("salmon survey missing", [])]:
+                cards = self.request("GET", "/searchBar", params={"titleSearch": words}).json()["data"]
+                self.assertEqual([c["cardID"] for c in cards], expected)
+
+            update = {**fields, "cardID": first, "update": "true", "original_username": "ci_owner",
+                      "original_email": fields["email"], "original_title": fields["title"],
+                      "title": "New study title", "research": '{"start_year":2025}'}
+            self.assertEqual(self.request("POST", "/uploadForm", headers=owner, data=update).status_code, 422)
+            update["research"] = '{"end_year":null,"status":"Ongoing"}'
+            self.assertEqual(self.request("POST", "/uploadForm", headers=owner, data=update).status_code, 200)
+            edited = self.request("GET", detail).json()
+            self.assertEqual(edited["title"], update["title"])
+            self.assertEqual(edited["date"], original["date"])
+            self.assertGreater(edited["updated_at"], original["updated_at"])
+            self.assertEqual(edited["research"], {
+                "start_year": 2019, "study_area": "Yakima", "variables": "10%", "status": "Ongoing",
+            })
+            deleted = self.request("DELETE", "/deleteCard", headers=owner, params={
+                "username": "ci_owner", "title": update["title"], "card_id": first,
+            })
+            self.assertEqual(deleted.status_code, 200)
+            self.database._ensure_schema()
+            self.assertGreater(create(), first)
+            self.assertEqual(self.request("GET", detail).status_code, 404)
+        finally:
+            with self.database.conn, self.database.conn.cursor() as cursor:
+                cursor.execute("DELETE FROM Cards WHERE CardID = ANY(%s)", (ids,))
+
+    def check_project_views(self, headers, role, owner_email):
         def get(path, expected=200, **params):
             result = self.request("GET", path, headers=headers, params=params)
             self.assertEqual(result.status_code, expected, path)
             return result.json()
 
-        # Legacy identity hints must not select the viewer. Only the owner's
-        # session can see the private card, even with a different email hint.
-        hint = "viewer@example.invalid" if is_owner else owner_email
+        # Legacy identity hints never select the viewer. Only an owner or
+        # administrator can read the private project through this link.
+        is_owner = role == "owner"
+        visible = is_owner or role == "admin"
+        hint = "viewer@example.invalid" if visible else owner_email
         for path, params in (
             ("/allCards", {"viewer_email": hint}),
             ("/allCardsByTag", {"categoryString": "CI fixture", "viewer_email": hint}),
@@ -509,23 +576,31 @@ class PostgreSQLContracts(unittest.TestCase):
             ("/getMarkers", {}),
         ):
             cards = get(path, **params)["data"]
-            self.assertEqual([card["cardID"] for card in cards], [2, 1] if is_owner else [1], path)
-            if is_owner:
+            self.assertEqual([card["cardID"] for card in cards], [2, 1] if visible else [1], path)
+            if visible:
                 project = cards[0]
                 self.assertFalse(project["is_public"], path)
+                self.assertEqual(project["can_edit"], is_owner, path)
                 self.assertEqual(project["polygon_vertices"][0]["lat"], 46)
                 self.assertEqual(project["files"][0]["filename"], "survey.csv")
                 self.assertNotIn("file_link", project["files"][0])
 
-        self.assertEqual(get("/tagList")["tagList"], [["Private stream"]] if is_owner else [])
+        self.assertEqual(get("/tagList")["tagList"], [["Private stream"]] if visible else [])
         filtered = get("/searchBar", titleSearch="fixture", tagString="Private stream", sortString="ClosestToPin,46,-117")
-        self.assertEqual([card["cardID"] for card in filtered["data"]], [2] if is_owner else [])
-        for path in ("/card/2", "/cardImages/2", "/cards/2/comments", "/cardArcGISLinks/public-custom-layer/2",
+        self.assertEqual([card["cardID"] for card in filtered["data"]], [2] if visible else [])
+        detail = get("/card/2", 200 if visible else 404, is_admin=True)
+        if visible:
+            self.assertEqual(detail["can_edit"], is_owner)
+            self.assertEqual(detail["cardID"], 2)
+        for path in ("/cardImages/2", "/cards/2/comments", "/cardArcGISLinks/public-custom-layer/2",
                      "/cardImageProxy/2", "/uploads/local_test/ci-private/card_images/survey.png"):
-            get(path, 200 if is_owner else 404)
-        get("/downloadFile", 200 if is_owner else 404, fileID=2)
+            get(path, 200 if visible else 404)
+        get("/downloadFile", 200 if visible else 404, fileID=2)
         links = get("/cardArcGISLinks", card_id=2, user_email=hint)
-        self.assertEqual([row["id"] for row in links["data"]], [2] if is_owner else [])
+        self.assertEqual([row["id"] for row in links["data"]], [2] if visible else [])
+        if visible:
+            self.assertEqual(links["data"][0]["can_manage"], is_owner)
+        # Inspecting a linked project never opens the uploader's library.
         get("/arcgis/custom-layers/geojson", 200 if is_owner else (403 if headers else 401),
             user_email=owner_email, service_key="survey")
 

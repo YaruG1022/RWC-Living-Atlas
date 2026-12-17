@@ -64,19 +64,26 @@ class CardCommentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ORDER BY c.id DESC LIMIT %s", sql)
         self.assertEqual(params, (27, 70, 70, 51))
 
-    async def test_only_owner_can_read_private_discussion(self):
+    async def test_private_discussion_is_read_only_for_non_owner_admins(self):
         for viewer in (None, self.member, self.owner, self.admin):
             with self.subTest(viewer=viewer):
                 self.cursor.fetchone.side_effect = [viewer, self.private] if viewer else [self.private]
                 self.cursor.fetchall.return_value = []
                 response = await self.client.get(self.url, headers=self.headers if viewer else {})
-                if viewer == self.owner:
+                if viewer in (self.owner, self.admin):
                     self.assertEqual(response.json(), {
-                        "comments": [], "can_post": True, "can_delete": True, "has_more": False,
+                        "comments": [], "can_post": viewer == self.owner,
+                        "can_delete": viewer == self.owner, "has_more": False,
                     })
                 else:
                     self.assertEqual(response.status_code, 404)
-        self.assertEqual(self.cursor.fetchall.call_count, 1)
+        self.assertEqual(self.cursor.fetchall.call_count, 2)
+        for method, path, body in (("POST", self.url, {"body": "Hello"}), ("DELETE", self.url + "/1", None)):
+            self.cursor.fetchone.side_effect = [self.admin, ("Admin",), self.admin, self.private]
+            denied = await self.client.request(method, path, headers=self.headers, json=body)
+            self.assertEqual(denied.status_code, 404)
+        self.assertFalse(any("DELETE FROM" in c.args[0] or "INSERT INTO" in c.args[0]
+                             for c in self.cursor.execute.call_args_list))
 
     async def test_guest_cannot_write_and_bad_credentials_do_not_fall_back_to_guest(self):
         self.assertEqual((await self.client.post(self.url, json={"body": "Hello"})).status_code, 401)

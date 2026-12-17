@@ -4,6 +4,7 @@ import contextlib
 import importlib
 import inspect
 import io
+import json
 import sys
 import types
 import unittest
@@ -14,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 class GalleryContractTests(unittest.TestCase):
+    saved = (101, 1, 'fixture', True, {'start_year': 2001, 'team': 'River team'})
+
     @classmethod
     def setUpClass(cls):
         database = types.ModuleType('database')
@@ -53,7 +56,7 @@ class GalleryContractTests(unittest.TestCase):
         self.db.get_request_connection.reset_mock()
         self.db.get_request_connection.return_value = self.request_conn
         self.db.release_request_connection.reset_mock()
-        self.request_cur.fetchall.return_value = [(101, 1, 'fixture', True)]
+        self.request_cur.fetchall.return_value = [self.saved]
         actor = patch.object(self.cards, 'require_write_account', return_value=(1, 'fixture@example.invalid', False))
         actor.start()
         self.addCleanup(actor.stop)
@@ -83,7 +86,7 @@ class GalleryContractTests(unittest.TestCase):
                 with self.subTest(update=update, layout=layout):
                     cursor = self.request_cur
                     cursor.reset_mock()
-                    cursor.fetchone.side_effect = None if update else [(1,), (100,)]
+                    cursor.fetchone.side_effect = None if update else [(1,), (101,)]
                     self.form(update=update, gallery_layout=layout)
                     statements = [call.args for call in cursor.execute.call_args_list
                                   if ('UPDATE Cards' in call.args[0] or 'INSERT INTO Cards' in call.args[0])]
@@ -104,13 +107,13 @@ class GalleryContractTests(unittest.TestCase):
         self.db.release_request_connection.assert_called_once_with(self.request_conn)
 
     def test_contact_email_is_metadata_and_does_not_replace_account_identity(self):
-        self.request_cur.fetchone.side_effect = [(1,), (100,)]
+        self.request_cur.fetchone.side_effect = [(1,), (101,)]
         self.form(username='river-researcher', email='account@example.invalid', contact_email=' colleague@example.invalid ')
         lookup = next(call.args for call in self.request_cur.execute.call_args_list if 'SELECT userID FROM Users' in call.args[0])
         self.assertEqual(lookup[1], ('river-researcher', 'account@example.invalid'))
         sql, params = next(call.args for call in self.request_cur.execute.call_args_list if 'INSERT INTO Cards' in call.args[0])
         self.assertIn('ContactEmail', sql)
-        self.assertEqual(params[1], 1)
+        self.assertEqual(params[0], 1)
         self.assertEqual(params[-2], 'colleague@example.invalid')
 
     def test_contact_changes_preserve_owner_and_legacy_updates_preserve_contact(self):
@@ -132,6 +135,39 @@ class GalleryContractTests(unittest.TestCase):
                 self.db.get_request_connection.assert_not_called()
                 self.cur.execute.assert_not_called()
 
+    def test_research_updates_merge_against_locked_card_and_keep_date_posted(self):
+        for payload, expected in (
+            (None, self.saved[-1]),
+            ('{"end_year": "2024", "team": ""}', {'start_year': 2001, 'end_year': 2024}),
+        ):
+            with self.subTest(payload=payload):
+                self.request_cur.reset_mock()
+                self.form(update=True, research=payload)
+                lookup, write = self.request_cur.execute.call_args_list[:2]
+                self.assertIn("FOR UPDATE OF c", lookup.args[0])
+                sql, params = write.args
+                self.assertIn("updated_at=statement_timestamp()", sql)
+                self.assertNotIn("DatePosted", sql)
+                self.assertEqual(json.loads(params[-5]), expected)
+
+    def test_inconsistent_research_years_do_not_update_card(self):
+        with self.assertRaises(self.cards.HTTPException) as error:
+            self.form(update=True, research='{"end_year": 2000}')
+        self.assertEqual(error.exception.status_code, 422)
+        self.request_conn.rollback.assert_called_once()
+        self.assertFalse(any('UPDATE Cards' in call.args[0] for call in self.request_cur.execute.call_args_list))
+
+    def test_owner_edit_does_not_silently_overwrite_collaborator_research(self):
+        for raw, code in (('{}', 409), ('invalid', 422), ('[]', 422)):
+            with self.assertRaises(self.cards.HTTPException) as error:
+                self.form(update=True, original_research=raw, research='{"team":"Revised"}')
+            self.assertEqual(error.exception.status_code, code)
+            self.assertFalse(any('UPDATE Cards' in call.args[0] for call in self.request_cur.execute.call_args_list))
+
+        self.form(update=True, original_research=json.dumps(self.saved[-1]), research='{"team":"Revised"}')
+        write = next(call.args for call in self.request_cur.execute.call_args_list if 'UPDATE Cards' in call.args[0])
+        self.assertEqual(json.loads(write[1][-5]), {'start_year': 2001, 'team': 'Revised'})
+
     def test_missing_account_explains_recovery_without_writing_a_card(self):
         self.request_cur.fetchone.return_value = None
         with self.assertRaises(self.cards.HTTPException) as error:
@@ -152,14 +188,14 @@ class GalleryContractTests(unittest.TestCase):
             self.assertEqual(Image.open(io.BytesIO(upload.call_args.args[1])).size, (16, 16))
 
     def test_framing_rejects_other_projects_images_and_preserves_draft_on_failure(self):
-        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture', True)], [(1,)]]
+        self.request_cur.fetchall.side_effect = [[self.saved], [(1,)]]
         with self.assertRaises(self.cards.HTTPException) as error:
             self.form(update=True, image_presentations='{"999": {"fit":"cover", "x":20}}')
         self.assertEqual(error.exception.status_code, 422)
         self.request_conn.rollback.assert_called_once()
 
     def test_framing_is_saved_with_card_metadata(self):
-        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture', True)], [(7,)]]
+        self.request_cur.fetchall.side_effect = [[self.saved], [(7,)]]
         self.form(update=True, image_presentations='{"7":{"fit":"contain"}}')
         statement = next(call.args for call in self.request_cur.execute.call_args_list if 'UPDATE CardImages SET Presentation' in call.args[0])
         self.assertEqual(statement[1][1:], (101, 7))
@@ -174,8 +210,12 @@ class GalleryContractTests(unittest.TestCase):
         self.conn.rollback.assert_called_once()
 
     def test_new_cards_include_a_deletable_default_cover(self):
-        self.request_cur.fetchone.side_effect = [(1,), (100,)]
-        self.form()
+        self.request_cur.fetchone.side_effect = [(1,), (101,)]
+        self.form(research='{"start_year": "2019"}')
+        stmt = next(call.args for call in self.request_cur.execute.call_args_list if 'INSERT INTO Cards' in call.args[0])
+        self.assertIn("nextval('project_card_id_seq')", stmt[0])
+        self.assertIn("RETURNING CardID", stmt[0])
+        self.assertEqual(json.loads(stmt[1][-4]), {'start_year': 2019})
         inserts = [call.args for call in self.request_cur.execute.call_args_list if 'INSERT INTO CardImages' in call.args[0]]
         self.assertEqual(len(inserts), 1)
         self.assertEqual(inserts[0][1], (101, self.cards.DEFAULT_THUMBNAIL_URL))
@@ -185,7 +225,7 @@ class GalleryContractTests(unittest.TestCase):
             with self.subTest(selection=selection):
                 self.request_cur.reset_mock()
                 self.request_cur.fetchone.return_value = ('point',)
-                self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture', True)], [(1,), (2,), (3,)]]
+                self.request_cur.fetchall.side_effect = [[self.saved], [(1,), (2,), (3,)]]
                 self.form(update=True, gallery_image_ids=selection)
                 sql, params = next(call.args for call in self.request_cur.execute.call_args_list if 'SET GalleryImageIDs' in call.args[0])
                 self.assertEqual(params, (selection, 101))
@@ -201,7 +241,7 @@ class GalleryContractTests(unittest.TestCase):
                 self.db.get_request_connection.assert_not_called()
 
     def test_other_cards_images_cannot_be_selected(self):
-        self.request_cur.fetchall.side_effect = [[(101, 1, 'fixture', True)], [(1,)]]
+        self.request_cur.fetchall.side_effect = [[self.saved], [(1,)]]
         with self.assertRaises(self.cards.HTTPException) as error:
             self.form(update=True, gallery_image_ids='[999]')
         self.assertEqual(error.exception.status_code, 422)

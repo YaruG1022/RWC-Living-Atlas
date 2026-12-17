@@ -23,7 +23,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Each dataset or resource appears as a project in the Projects panel. The demo below shows a project tile. Hover over it to explore its interactive states, then read the feature-by-feature breakdown below."
+          "text": "Open Projects to browse public studies. Only the creator and Atlas administrators can view private projects. An administrator viewing someone else’s private project has read-only access. A link preserves these restrictions."
         }
       ]
     },
@@ -148,7 +148,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Sign in and click the heart in the upper-right corner of a project to save it to your private favorites list. In list view, open More options and choose Favorite. Click the filled heart or choose Unfavorite to remove it. Favorites stay with your account when you change your username."
+          "text": "Sign in and click the heart in the upper-right corner of a project to save it to your private favorites list. In list view, open More options and choose Favorite. Click the filled heart or choose Unfavorite to remove it. Find your favorites under Saved projects in My Workspace. Favorites stay with your account when you change your username. To receive updates, open a public project by another researcher and choose Follow."
         }
       ]
     },
@@ -199,7 +199,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Project Title"
+          "text": "Project Title and Study Period"
         }
       ],
       "role": "feature-title"
@@ -210,7 +210,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The dataset name is displayed below the thumbnail. Titles are clamped to two lines; if the title is longer it is cut off with an ellipsis. The full title is always visible inside the detail view."
+          "text": "Look below the title for study years, project status and the Private label when applicable. Years refer to the research period. Open the project to see the full title and posting date. List view also shows the organization when available."
         }
       ]
     },
@@ -273,7 +273,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Clicking anywhere on the project body (except the image, favorite icon, or zoom button) opens the full detail view. There you can read the complete description, browse all images, view linked map layers, and access attached files and links."
+          "text": "Select a project title to open its details. Check the research team, study design and data availability when provided. Browse images, open linked map layers or download attachments. To share the project, copy its link. Close the details to return to your filtered list."
         }
       ]
     },
@@ -340,7 +340,7 @@
       "content": [
         {
           "type": "text",
-          "text": "When you click a project's location marker or polygon directly on the map, that project is highlighted with a blue border and glow in the project list. This makes it easy to identify which project corresponds to a map feature you clicked."
+          "text": "Select a project marker or polygon on the map. If the project matches your filters, look for the highlighted tile in the grid. You can also open a project from its map popup even if it is outside the filtered list."
         }
       ]
     }

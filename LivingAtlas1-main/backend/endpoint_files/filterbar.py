@@ -11,7 +11,7 @@ filterbar_router = APIRouter()
 @filterbar_router.get("/tagList")
 def tagList(response: Response, token=Depends(optional_bearer_token)):
     # A private-only tag can itself reveal a research topic or a location.
-    with project_reader(response, token) as (cursor, viewer_id):
+    with project_reader(response, token) as (cursor, viewer):
         cursor.execute(f"""
             SELECT DISTINCT t.TagLabel
             FROM Tags t
@@ -19,7 +19,7 @@ def tagList(response: Response, token=Depends(optional_bearer_token)):
             JOIN Cards c ON c.CardID = ct.CardID
             WHERE {VISIBLE_PROJECT}
             ORDER BY t.TagLabel
-        """, {"viewer_id": viewer_id})
+        """, viewer)
         return {"tagList": cursor.fetchall()}
 
 

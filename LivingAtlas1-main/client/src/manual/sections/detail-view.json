@@ -3,7 +3,7 @@
   "id": "detail-view",
   "title": "Project Detail View",
   "navigationLabel": "Project Detail View",
-  "summary": "Manage project visibility, comments, photos, files and linked layers.",
+  "summary": "Share, cite and follow projects, invite research editors, and manage visibility, comments, files and layers.",
   "manualPath": "/user-manual?section=detail-view",
   "blocks": [
     {
@@ -23,7 +23,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Clicking "
+          "text": "Select a project in the panel or on the map to "
         },
         {
           "type": "strong",
@@ -36,7 +36,89 @@
         },
         {
           "type": "text",
-          "text": " on a project opens a full-screen panel showing all dataset information. It also has tools for editing, downloading a PDF, managing images and files, and toggling linked ArcGIS map layers."
+          "text": ". Review the study period, status and location near the title. Scroll down for the team, study design, data, publications, map, files and layers. View on map closes the panel and locates the project."
+        }
+      ]
+    },
+    {
+      "id": "detail-view-sharing",
+      "type": "paragraph",
+      "role": "feature-title",
+      "content": [{ "type": "text", "text": "Share, cite and export" }]
+    },
+    {
+      "id": "detail-view-permalink",
+      "type": "paragraph",
+      "content": [
+        { "type": "strong", "content": [{ "type": "text", "text": "Copy link" }] },
+        { "type": "text", "text": " gives you the permanent address of this project, such as /projects/128. It works after a title change. Sending the link does not grant access. If you see Project unavailable, check the link or sign in with an account that can view it." },
+        { "type": "break" },
+        { "type": "strong", "content": [{ "type": "text", "text": "Cite" }] },
+        { "type": "text", "text": " prepares an APA or BibTeX reference for the Atlas entry. Check the author’s name, then choose Copy citation. The citation uses the posting year. Use the linked DOI when citing the underlying paper or dataset." },
+        { "type": "break" },
+        { "type": "strong", "content": [{ "type": "text", "text": "Export metadata" }] },
+        { "type": "text", "text": " saves a JSON file with the project description, research fields, dates and permanent link. Attachments and comments are separate. Check the contents of any exported file before sharing a private study." }
+      ]
+    },
+    {
+      "id": "detail-view-follow-title",
+      "type": "paragraph",
+      "role": "feature-title",
+      "content": [
+        {
+          "type": "text",
+          "text": "Follow a public project"
+        }
+      ]
+    },
+    {
+      "id": "detail-view-follow",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sign in and open another researcher’s public project. Choose Follow to receive updates and new comments in My Workspace. Choose Following and clear New comments to receive project updates only, or choose Unfollow to stop both. Creators automatically receive notifications when others update or comment on their public projects."
+        }
+      ]
+    },
+    {
+      "id": "detail-view-team-title",
+      "type": "paragraph",
+      "role": "feature-title",
+      "content": [
+        {
+          "type": "text",
+          "text": "Work with research editors"
+        }
+      ]
+    },
+    {
+      "id": "detail-view-invite",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "As the creator of a public project, choose Manage team. Enter an active member’s exact Atlas username and choose Invite. Use Withdraw to cancel a pending invitation or Remove to end an editor’s access. Naming someone in Research team alone grants no access."
+        }
+      ]
+    },
+    {
+      "id": "detail-view-edit-research",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "To respond, open Invitations in My Workspace or choose Review invitation on the project. Select Accept or Decline. Accepting lets you use Edit research to change the 15 research fields, including study dates, methods and data availability. Choose Save research when finished. This role grants no control over visibility, files, map locations, team membership or deletion."
+        }
+      ]
+    },
+    {
+      "id": "detail-view-research-conflict",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "If another person updates the project before you save, copy your unsaved changes first. Choose Reload latest and confirm to replace your edits with the current version. Review the changes, reapply your edits and choose Save research."
         }
       ]
     },
@@ -132,7 +214,7 @@
         },
         {
           "type": "text",
-          "text": " (speech bubbles) — anyone can read a public discussion. Sign in, write up to 2,000 characters and choose Post comment. Newest comments appear first. Use Load older comments to see earlier posts. The project creator and administrators can select the trash icon and confirm Delete comment on a public project. Only the creator can access a private discussion. Choose Back to project to return. If you have an unposted comment, choose Cancel to keep writing or Discard to leave."
+          "text": " (speech bubbles) — anyone can read a public discussion. Sign in, write up to 2,000 characters and choose Post comment. Newest comments appear first. Use Load older comments to see earlier posts. The project creator and administrators can select the trash icon and confirm Delete comment on a public project. Administrators can read a private discussion. Only the creator can post or remove comments there. Choose Back to project to return. If you have an unposted comment, choose Cancel to keep writing or Discard to leave."
         },
         {
           "type": "break"
@@ -199,7 +281,7 @@
         },
         {
           "type": "text",
-          "text": "Only the creator can open, edit or delete a private project. Administrators can manage public projects and any project they own."
+          "text": "The creator and administrators can open a private project. Only the creator can edit or delete it. Administrators can manage public projects and any project they own."
         }
       ]
     },
@@ -422,7 +504,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The title appears below the gallery. Projects without images open directly to the title and project details. The category appears below the title when provided. In edit mode you can change the title or choose another category."
+          "text": "The title and category appear above the gallery. In edit mode you can change the title or category and expand Research details to update the study years, status, team, methods, data availability, license and outputs. Clear a field and save to remove its value. Posted and Last updated refer to the Atlas record."
         }
       ]
     },
@@ -887,7 +969,7 @@
         },
         {
           "type": "text",
-          "text": " (only visible to the creator). This setting covers the location, images, files, comments and linked layers. External links keep their own permissions. Changing visibility cannot recall a copy someone already downloaded."
+          "text": " (visible to the creator and administrators). This setting covers the location, images, files, comments and linked layers. External links keep their own permissions. Changing visibility cannot recall a copy someone already downloaded. Saving as Private ends all follows, pending invitations and research editing access for collaborators. Making the project public again does not restore them."
         },
         {
           "type": "break"
@@ -1157,7 +1239,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Anyone can turn on the layers linked to a public project, even when its creator has hidden them on their own map. Each checkbox changes your map only. Layers start hidden. Signed-in choices are saved to your account and visitor choices stay in this browser. Only the creator can open layers through a private project. Shared uploads stay in their original library. A layer linked to another public project remains available there."
+          "text": "Anyone can turn on the layers linked to a public project, even when its creator has hidden them on their own map. Each checkbox changes your map only. Layers start hidden. Signed-in choices are saved to your account and visitor choices stay in this browser. Only the creator and administrators can open layers through a private project. Shared uploads stay in their original library. A layer linked to another public project remains available there."
         }
       ]
     }

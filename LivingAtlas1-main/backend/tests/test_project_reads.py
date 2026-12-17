@@ -60,14 +60,18 @@ class ProjectReadTests(unittest.IsolatedAsyncioTestCase):
         for actor in (None, (11, "owner@example.invalid", False), (57, "admin@example.invalid", True)):
             for method, path, options in self.routes:
                 with self.subTest(path=path, actor=actor):
-                    self.cursor.fetchone.side_effect = ([actor] if actor else []) + [("thumbnail",)]
+                    self.cursor.fetchone.side_effect = [actor] if actor else []
+                    self.cursor.fetchall.return_value = [("owner",)] if path == "/card/91" else []
                     result = await self.client.request(method, path, headers=self.headers if actor else {}, **options)
                     self.assertEqual(result.status_code, 200, path)
                     self.assertIn("no-store", result.headers["cache-control"])
                     sql, params = self.cursor.execute.call_args.args
-                    clause = "WHERE c.CardID = %(card_id)s AND " if path == "/card/91" else "WHERE "
-                    self.assertIn(clause + "(COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s)", sql)
+                    self.assertIn("WHERE (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s)", sql)
+                    if path == "/card/91":
+                        self.assertIn("AND c.CardID = %(card_id)s", sql)
+                        self.assertEqual(params["card_id"], 91)
                     self.assertEqual(params["viewer_id"], actor[0] if actor else None)
+                    self.assertEqual(params["viewer_admin"], actor[2] if actor else False)
                     self.assertNotIn("owner@example.invalid", params.values())
                     self.assertNotIn("file_link", sql.lower())
                     if "LIMIT %(limit)s" in sql:
@@ -83,7 +87,7 @@ class ProjectReadTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.cursor.execute.call_count, 1)
                 self.assertIn("AccountTokens", self.cursor.execute.call_args.args[0])
 
-    async def test_inaccessible_thumbnail_is_indistinguishable_from_missing(self):
+    async def test_inaccessible_permalink_is_indistinguishable_from_missing(self):
         self.cursor.fetchone.return_value = None
         result = await self.client.get("/card/91")
         self.assertEqual(result.status_code, 404)
@@ -92,16 +96,22 @@ class ProjectReadTests(unittest.IsolatedAsyncioTestCase):
     async def test_search_and_filters_preserve_private_project_metadata(self):
         # The projection order is shared with the full list.
         row = ("owner", "owner@example.invalid", None, "Author", "Study", 91, "River", None, None, None, None,
-               None, None, "Fish", 45, -120, None, "polygon", None, None, [], [], [{"lat": 45}], False, "multi", [])
+               None, None, "Fish", 45, -120, "cover", "polygon", None, None, [], [], [{"lat": 45}], False, "multi", [],
+               {"study_area": "Yakima", "start_year": 2019}, "2026-12-15T08:00:00Z", True)
         self.cursor.fetchall.return_value = [row]
         for path, params in (("/allCards", {}), ("/searchBar", {"titleSearch": "Study"}),
-                             ("/allCardsByTag", {"tagString": "fish"}), ("/profileCards", {"username": "owner"})):
+                             ("/allCardsByTag", {"tagString": "fish"}), ("/profileCards", {"username": "owner"}),
+                             ("/card/91", {})):
             self.cursor.fetchone.return_value = (11, "owner@example.invalid", False)
             response = await self.client.get(path, params=params, headers=self.headers)
-            card = response.json()["data"][0]
+            card = response.json() if path == "/card/91" else response.json()["data"][0]
             self.assertIs(card["is_public"], False)
             self.assertEqual(card["polygon_vertices"], [{"lat": 45}])
             self.assertEqual(card["gallery_layout"], "multi")
+            self.assertEqual(card["research"], {"study_area": "Yakima", "start_year": 2019})
+            self.assertEqual(card["updated_at"], "2026-12-15T08:00:00Z")
+            self.assertTrue(card["can_edit"])
+            self.assertEqual(card["thumbnail_link"], "cover")
 
     async def test_search_and_filters_bind_values_and_validate_distances(self):
         fields = {"titleSearch": "Water", "categoryString": "River", "tagString": "Salmon, fish, FISH",
@@ -109,7 +119,7 @@ class ProjectReadTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get("/searchBar", params=fields)
         self.assertEqual(response.status_code, 200)
         query, params = self.cursor.execute.call_args.args
-        self.assertEqual(params, {"viewer_id": None, "title": "%Water%", "category": "River",
+        self.assertEqual(params, {"viewer_id": None, "viewer_admin": False, "words": ["%Water%"], "category": "River",
                                   "lat": 46, "lng": -117, "tags": ["fish", "salmon"],
                                   "tag_count": 2, "limit": 8, "offset": 3})
         self.assertIn("ANY(%(tags)s)", query)
@@ -117,6 +127,20 @@ class ProjectReadTests(unittest.IsolatedAsyncioTestCase):
         for bad in ("ClosestToMe", "ClosestToPin,46,x", "ClosestToPin,92,0"):
             result = await self.client.get("/allCardsByTag", params={"sortString": bad})
             self.assertEqual(result.status_code, 422)
+
+    async def test_keywords_are_literal_and_cover_multiple_fields(self):
+        response = await self.client.get("/searchBar", params={
+            "titleSearch": r"Salmon   Morgan 10% river_basin a\b Salmon",
+            "viewer_admin": True,
+        })
+        self.assertEqual(response.status_code, 200)
+        query, params = self.cursor.execute.call_args.args
+        self.assertFalse(params["viewer_admin"])
+        self.assertEqual(params["words"], ["%Salmon%", "%Morgan%", r"%10\%%", r"%river\_basin%", r"%a\\b%"])
+        self.assertIn("ILIKE ALL (%(words)s)", query)
+        self.assertNotIn("Salmon", query)
+        for field in ("jsonb_each_text(c.research)", "c.Description", "c.Organization", "c.Name", "tag.TagLabel"):
+            self.assertIn(field, query)
 
     async def test_public_summaries_do_not_retain_withdrawn_tags_or_counts(self):
         self.cursor.fetchall.side_effect = [

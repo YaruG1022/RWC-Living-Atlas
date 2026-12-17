@@ -69,6 +69,13 @@ test('opens the home page immediately after password-only sign-in', async () => 
     expect(getSessionToken()).toBe(loginResponse.session_token);
 });
 
+test.each([['/projects/42', '/projects/42'], ['//external.invalid', '/']])('login honors only local project links (%s)', async (projectPath, expected) => {
+    api.post.mockResolvedValueOnce({ data: loginResponse });
+    const { history } = renderAt({ pathname: '/login', state: { projectPath } }, Login);
+    startLogin();
+    await waitFor(() => expect(history.location.pathname).toBe(expected));
+});
+
 test('requires a successful email code before completing sign-in', async () => {
     api.post
         .mockResolvedValueOnce({ data: { two_factor_required: true, challenge_id: challengeId } })

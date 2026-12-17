@@ -21,6 +21,21 @@
 :is(.Modal--learn-more, .um-gallery-controls-preview) .lm-gallery-section button { margin: 0; border: 0; border-radius: 0; padding: 0; background: transparent; color: #334155; box-shadow: none; }
 :is(.Modal--learn-more, .um-gallery-controls-preview) .lm-gallery-section .lm-gallery-image-button { display: block; width: 100%; height: 100%; cursor: pointer; }
 .lm-gallery-image-button img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; }
+.lm-gallery-image-button img:not([src]) { visibility: hidden; }
+.lm-gallery-cell:has(.lm-gallery-image-button img) { border-radius: 8px; }
+.lm-gallery-layout-grid-1 .lm-gallery-cell, .lm-gallery-slideshow .lm-gallery-cell { border-radius: 10px; }
+.lm-gallery-section .lm-gallery-cell .lm-gallery-image-button:has(img) {
+    border-radius: inherit;
+    position: relative;
+}
+.lm-gallery-image-button:has(img)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid rgba(55, 93, 129, .21);
+    border-radius: inherit;
+    pointer-events: none;
+}
 .lm-gallery-empty { display: flex; height: 100%; align-items: center; justify-content: center; color: #64748b; background: #f1f5f9; }
 .lm-gallery-cover { position: absolute; top: 8px; left: 8px; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 5px; background: #e2e8f0; color: #334155; font-size: .7rem; font-weight: 600; pointer-events: none; }
 .lm-gallery-tile-tools { display: flex; align-items: center; position: absolute; bottom: 8px; right: 8px; gap: 4px; padding: 3px; border-radius: 7px; background: rgba(255,255,255,.95); }

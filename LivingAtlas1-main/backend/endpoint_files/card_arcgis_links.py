@@ -4,11 +4,16 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from database import get_request_connection, release_request_connection
+from project_research import record_project_edit
 
 from sessions import (bearer_token, optional_bearer_token, require_write_account,
                       require_project_editor, viewer_user_id)
 
 card_arcgis_links_router = APIRouter()
+
+# Only the viewer's own map preferences are writable under this policy.
+# Adding or removing a project link requires require_project_editor instead.
+_VISIBLE_LINK = "(COALESCE(card.is_public,TRUE) OR card.UserID=viewer.UserID OR viewer.Is_Admin)"
 
 
 def _database():
@@ -52,18 +57,18 @@ class LinkVisibilityByServiceUpdate(LinkVisibilityUpdate):
 def get_card_arcgis_links(card_id: int, user_email: str = '', database=Depends(_database), token=Depends(optional_bearer_token)):
     _, cursor = database
     viewer = viewer_user_id(cursor, token)
-    cursor.execute('''
+    cursor.execute(f'''
         SELECT l.id,l.card_id,l.service_key,l.layer_id,l.sublayer_index,
                l.display_name,l.item_type,l.state_code,l.folder_name,COALESCE(preference.is_visible,FALSE),
                CASE WHEN custom.id IS NOT NULL THEN 'shared-custom-' || custom.id::text END,
-               (card.UserID=viewer.UserID OR COALESCE(viewer.Is_Admin,FALSE)),
+               (COALESCE(card.UserID=viewer.UserID,FALSE)
+                OR (COALESCE(card.is_public,TRUE) AND COALESCE(viewer.Is_Admin,FALSE))),
                COALESCE(custom.user_email=viewer.Email,FALSE)
         FROM CardArcGISLinks l JOIN Cards card ON card.CardID=l.card_id
         LEFT JOIN Users viewer ON viewer.UserID=%s
         LEFT JOIN card_link_visibility preference ON preference.link_id=l.id AND preference.user_id=viewer.UserID
         LEFT JOIN user_custom_layers custom ON l.item_type='uploaded_custom' AND custom.id=l.custom_layer_id
-        WHERE l.card_id=%s AND (COALESCE(card.is_public,TRUE)
-            OR card.UserID=viewer.UserID)
+        WHERE l.card_id=%s AND {_VISIBLE_LINK}
         ORDER BY l.id
     ''', (viewer,card_id))
     columns = ['id','card_id','service_key','layer_id','sublayer_index','display_name',
@@ -75,14 +80,13 @@ def get_card_arcgis_links(card_id: int, user_email: str = '', database=Depends(_
 def get_card_arcgis_links_by_service(service_key: str, user_email: str = '', database=Depends(_database), token=Depends(optional_bearer_token)):
     _, cursor = database
     viewer = viewer_user_id(cursor, token)
-    cursor.execute('''
+    cursor.execute(f'''
         SELECT l.id,l.card_id,card.Title,l.service_key,l.layer_id,l.sublayer_index,
                l.display_name,l.item_type,l.state_code,l.folder_name,COALESCE(preference.is_visible,FALSE)
         FROM CardArcGISLinks l JOIN Cards card ON card.CardID=l.card_id
         LEFT JOIN Users viewer ON viewer.UserID=%s
         LEFT JOIN card_link_visibility preference ON preference.link_id=l.id AND preference.user_id=viewer.UserID
-        WHERE l.service_key=%s AND (COALESCE(card.is_public,TRUE)
-            OR card.UserID=viewer.UserID) ORDER BY l.id
+        WHERE l.service_key=%s AND {_VISIBLE_LINK} ORDER BY l.id
     ''', (viewer,service_key))
     columns = ['id','card_id','card_title','service_key','layer_id','sublayer_index',
                'display_name','item_type','state_code','folder_name','is_visible']
@@ -94,13 +98,13 @@ def get_public_custom_layer(link_id: int, user_email: str = '', database=Depends
     _, cursor = database
     viewer = viewer_user_id(cursor, token)
     # Resolve the linked asset, independently of the viewer's personal library.
-    cursor.execute('''
+    cursor.execute(f'''
         SELECT custom.id,custom.label,custom.geojson
         FROM CardArcGISLinks l JOIN Cards card ON card.CardID=l.card_id
         JOIN user_custom_layers custom ON custom.id=l.custom_layer_id
         LEFT JOIN Users viewer ON viewer.UserID=%s
         WHERE l.id=%s AND l.item_type='uploaded_custom'
-            AND (COALESCE(card.is_public,TRUE) OR card.UserID=viewer.UserID)
+            AND {_VISIBLE_LINK}
     ''', (viewer,link_id))
     row = cursor.fetchone()
     if row is None or not row[2]:
@@ -113,14 +117,14 @@ def get_public_custom_layer(link_id: int, user_email: str = '', database=Depends
 def get_visible_custom_layer_service_keys(user_email: str = '', database=Depends(_database), token=Depends(optional_bearer_token)):
     _, cursor = database
     viewer = viewer_user_id(cursor, token)
-    cursor.execute('''
+    cursor.execute(f'''
         SELECT DISTINCT l.service_key FROM CardArcGISLinks l
         JOIN Cards card ON card.CardID=l.card_id JOIN Users owner ON owner.UserID=card.UserID
         JOIN Users viewer ON viewer.UserID=%s
         JOIN card_link_visibility preference ON preference.link_id=l.id AND preference.user_id=viewer.UserID
         JOIN user_custom_layers custom ON custom.id=l.custom_layer_id AND custom.user_email=viewer.Email
         WHERE l.item_type='uploaded_custom' AND preference.is_visible
-            AND (COALESCE(card.is_public,TRUE) OR card.UserID=viewer.UserID)
+            AND {_VISIBLE_LINK}
     ''', (viewer,))
     return {'service_keys':[row[0] for row in cursor.fetchall()]}
 
@@ -129,13 +133,13 @@ def get_visible_custom_layer_service_keys(user_email: str = '', database=Depends
 def get_visible_arcgis_layer_targets(user_email: str = '', database=Depends(_database), token=Depends(optional_bearer_token)):
     _, cursor = database
     viewer = viewer_user_id(cursor, token)
-    cursor.execute('''
+    cursor.execute(f'''
         SELECT DISTINCT l.service_key,l.layer_id FROM CardArcGISLinks l
         JOIN Cards card ON card.CardID=l.card_id JOIN Users owner ON owner.UserID=card.UserID
         JOIN Users viewer ON viewer.UserID=%s
         JOIN card_link_visibility preference ON preference.link_id=l.id AND preference.user_id=viewer.UserID
         WHERE l.item_type!='uploaded_custom' AND preference.is_visible
-            AND (COALESCE(card.is_public,TRUE) OR card.UserID=viewer.UserID)
+            AND {_VISIBLE_LINK}
     ''', (viewer,))
     return {'items':[{'service_key':row[0],'layer_id':row[1]} for row in cursor.fetchall()]}
 
@@ -158,6 +162,7 @@ def create_card_arcgis_link(link: LinkCreate, database=Depends(_database), token
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
     ''', (link.card_id,link.service_key,link.layer_id,link.sublayer_index,link.display_name,link.item_type,link.state_code,link.folder_name,custom_layer_id))
     result = cursor.fetchone()[0]
+    record_project_edit(cursor, link.card_id)
     connection.commit()
     return {'id':result}
 
@@ -167,13 +172,13 @@ def update_card_arcgis_links_visibility_by_service(update: LinkVisibilityByServi
     connection,cursor = database
     viewer, _, _ = require_write_account(cursor, token, email=update.requester_email)
     # Compatibility for older clients: bulk changes still belong to this viewer only.
-    cursor.execute('''
+    cursor.execute(f'''
         INSERT INTO card_link_visibility (link_id,user_id,is_visible)
         SELECT l.id,viewer.UserID,%s FROM CardArcGISLinks l
         JOIN Cards card ON card.CardID=l.card_id
         JOIN Users viewer ON viewer.UserID=%s
         WHERE l.service_key=%s AND l.item_type='uploaded_custom'
-            AND (COALESCE(card.is_public,TRUE) OR card.UserID=viewer.UserID)
+            AND {_VISIBLE_LINK}
         ON CONFLICT (link_id,user_id) DO UPDATE SET is_visible=EXCLUDED.is_visible
     ''', (update.is_visible,viewer,update.service_key))
     connection.commit()
@@ -184,10 +189,10 @@ def update_card_arcgis_links_visibility_by_service(update: LinkVisibilityByServi
 def update_card_arcgis_link_visibility(link_id: int, update: LinkVisibilityUpdate, database=Depends(_database), token=Depends(bearer_token)):
     connection,cursor = database
     viewer, _, _ = require_write_account(cursor, token, email=update.requester_email)
-    cursor.execute('''
+    cursor.execute(f'''
         SELECT viewer.UserID FROM CardArcGISLinks l JOIN Cards card ON card.CardID=l.card_id
         JOIN Users viewer ON viewer.UserID=%s
-        WHERE l.id=%s AND (COALESCE(card.is_public,TRUE) OR card.UserID=viewer.UserID)
+        WHERE l.id=%s AND {_VISIBLE_LINK}
     ''', (viewer,link_id))
     row=cursor.fetchone()
     if row is None:
@@ -210,5 +215,6 @@ def delete_card_arcgis_link(link_id: int, requester_email: str = '', database=De
         raise HTTPException(404, 'Linked layer not found')
     require_project_editor(cursor, row[0], account)
     cursor.execute('DELETE FROM CardArcGISLinks WHERE id=%s',(link_id,))
+    record_project_edit(cursor, row[0])
     connection.commit()
     return {'success':True}

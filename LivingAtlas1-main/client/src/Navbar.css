@@ -321,3 +321,46 @@
     color: #111;
     box-shadow: none;
 }
+
+.navbar a.workspace-nav-link {
+    display: flex;
+    position: relative;
+    gap: 7px;
+    padding: 0 10px;
+    min-width: 36px;
+}
+.workspace-nav-link svg { font-size: 15px; }
+.workspace-unread {
+    position: absolute;
+    top: 4px;
+    right: -1px;
+    background: #b52e39;
+    color: white;
+    border: 1px solid #333;
+    border-radius: 12px;
+    font-size: 10px;
+    line-height: 15px;
+    min-width: 15px;
+    padding: 0 2px;
+    text-align: center;
+}
+.navbar-signed-in .username { max-width: 12vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-modal li.profile-mobile-link { display: none; }
+@media (max-width: 900px) {
+    .navbar-signed-in > ul > li:has(> a:is([href="/about"], [href="/contact"], [href="/user-manual"], [href="/update-history"])) { display: none; }
+    .profile-modal li.profile-mobile-link { display: block; }
+    .navbar-signed-in > a h1 { white-space: nowrap; }
+    .navbar-signed-in > a { width: auto; flex-shrink: 0; }
+    .navbar-signed-in > ul > li { flex-shrink: 0; }
+    .navbar-signed-in > ul > li > a { display: flex; }
+}
+@media (max-width: 460px) {
+    .navbar a.workspace-nav-link > span:not(.workspace-unread) { display: none; }
+    .navbar-signed-in > ul > li > a { display: flex; padding-inline: 7px; }
+    .navbar-signed-in > a { padding-inline: 0; }
+    .navbar-signed-in .profile-button { padding-inline: 6px; }
+    .navbar-signed-in :is(.profile-icon, .profile-avatar-image) { margin-right: 0; }
+}
+@media (max-width: 350px) {
+    .navbar-signed-in > ul > li:has(> a[href="/"]) { display: none; }
+}

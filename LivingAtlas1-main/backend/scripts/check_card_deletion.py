@@ -7,10 +7,12 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from secrets import token_urlsafe
 from urllib.parse import unquote
 from uuid import uuid4
+from zipfile import ZipFile, is_zipfile
 
 import requests
 
@@ -74,15 +76,20 @@ def main(baseline=False):
                      (owner_id + 1, admin, admin_email, hashed_password, salt, True),
                      (owner_id + 2, unrelated, unrelated_email, hashed_password, salt, False)],
                 )
-                cursor.execute('SELECT COALESCE(MAX(CardID), 0) + 1 FROM Cards')
+                # The baseline predates the permalink allocator. Current
+                # fixtures must reserve IDs before calling /uploadForm.
+                cursor.execute('SELECT COALESCE(MAX(CardID), 0) + 1 FROM Cards' if baseline
+                               else "SELECT nextval('project_card_id_seq')")
                 card_id = cursor.fetchone()[0]
                 cursor.execute(
                     'INSERT INTO Cards (CardID, UserID, Title, Thumbnail_Link) VALUES (%s, %s, %s, %s)',
                     (card_id, owner_id, title, urls[0] if not baseline else ''),
                 )
                 if not baseline:
+                    cursor.execute("SELECT nextval('project_card_id_seq')")
+                    duplicate_id = cursor.fetchone()[0]
                     cursor.execute('INSERT INTO Cards (CardID, UserID, Title) VALUES (%s, %s, %s)',
-                                   (card_id + 1, owner_id, title))
+                                   (duplicate_id, owner_id, title))
                     cursor.execute('INSERT INTO Favorites (UserID, CardID) VALUES (%s, %s)',
                                    (owner_id + 1, card_id))
                     cursor.execute('INSERT INTO CardImages (CardID, ImageURL, OriginalURL) VALUES (%s, %s, %s)',
@@ -90,7 +97,7 @@ def main(baseline=False):
                     cursor.execute('SELECT COALESCE(MAX(FileID), 0) + 1 FROM Files')
                     file_id = cursor.fetchone()[0]
                     files = [(file_id + i, card_id, url) for i, url in enumerate(urls[2:])]
-                    files.append((file_id + len(files), card_id + 1, urls[-1]))
+                    files.append((file_id + len(files), duplicate_id, urls[-1]))
                     cursor.executemany('INSERT INTO Files (FileID, CardID, File_Link) VALUES (%s, %s, %s)', files)
 
             lookup = dict(username=owner, title=title)
@@ -177,7 +184,7 @@ def main(baseline=False):
             ]
             with db, db.cursor() as cursor:
                 cursor.execute('SELECT CardID FROM Cards WHERE UserID = %s', (owner_id,))
-                assert cursor.fetchall() == [(card_id + 1,)]
+                assert cursor.fetchall() == [(duplicate_id,)]
                 for table in ('Favorites', 'CardImages', 'Files'):
                     cursor.execute(f'SELECT COUNT(*) FROM {table} WHERE CardID = %s', (card_id,))
                     assert cursor.fetchone()[0] == 0, table
@@ -201,9 +208,9 @@ def main(baseline=False):
                 assert response.status_code == 200 and response.json().get('card_id'), response.text
                 attachment_ids.append(response.json()['card_id'])
             with db, db.cursor() as cursor:
-                cursor.execute('SELECT File_Link FROM Files WHERE CardID = ANY(%s) ORDER BY CardID',
+                cursor.execute('SELECT File_Link, FileID FROM Files WHERE CardID = ANY(%s) ORDER BY CardID',
                                (attachment_ids,))
-                links = [row[0] for row in cursor.fetchall()]
+                links, file_ids = zip(*cursor.fetchall())
             assert len(set(links)) == 2, 'New uploads with the same filename must have distinct storage keys'
             new_password = token_urlsafe(20)
             changed_password = requests.post(
@@ -218,8 +225,16 @@ def main(baseline=False):
             assert old_login.status_code == 401
             owner_token = login(owner_email, new_password)
             assert delete(owner_token, card_id=attachment_ids[0], username=owner, title=f'{title}_0').status_code == 200
-            assert requests.get(f'{API_BASE}{links[0]}', timeout=10).status_code == 404
-            assert requests.get(f'{API_BASE}{links[1]}', timeout=10).status_code == 200
+            # Only the permission-checked download endpoint serves attachments.
+            for link in links:
+                assert requests.get(f'{API_BASE}{link}', timeout=10).status_code == 404
+            def download(file_id):
+                return requests.get(f'{API_BASE}/downloadFile', params={'fileID': file_id}, timeout=10)
+            assert download(file_ids[0]).status_code == 404
+            remaining = download(file_ids[1])
+            assert remaining.status_code == 200
+            with ZipFile(BytesIO(remaining.content)) as archive:
+                assert archive.read(f'{prefix}.csv') == b'value\n1\n'
             assert delete(owner_token, card_id=attachment_ids[1], username=owner, title=f'{title}_1').status_code == 200
             print('PASS: changing a password revoked earlier sessions; deleting an upload preserves the other upload')
         finally:
@@ -233,10 +248,12 @@ def main(baseline=False):
                     cursor.execute('DELETE FROM Favorites WHERE CardID = ANY(%s)', (remaining_ids,))
                 cursor.execute('DELETE FROM Files WHERE CardID = ANY(%s) RETURNING File_Link', (remaining_ids,))
                 for (url,) in cursor.fetchall():
-                    if url and url.startswith(f'/uploads/local_test/images/files/{owner}/'):
+                    if url and url.startswith('/uploads/local_test/images/files/'):
                         path = (local_dir / unquote(url.removeprefix('/uploads/local_test/images/'))).resolve()
-                        if path.is_relative_to((local_dir / 'files' / owner).resolve()):
-                            paths.append(path)
+                        if path.parent == (local_dir / 'files').resolve() and is_zipfile(path):
+                            with ZipFile(path) as archive:
+                                if archive.namelist() == [f'{prefix}.csv']:
+                                    paths.append(path)
                 cursor.execute('DELETE FROM Cards WHERE CardID = ANY(%s)', (remaining_ids,))
                 cursor.execute('DELETE FROM Users WHERE Username = ANY(%s)', ([owner, admin, unrelated],))
                 cursor.execute('SELECT COUNT(*) FROM Users WHERE Username = ANY(%s)', ([owner, admin, unrelated],))

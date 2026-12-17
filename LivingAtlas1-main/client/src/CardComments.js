@@ -9,7 +9,7 @@ import './CardComments.css';
 const limit = 2000;
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function CardComments({ cardId, title, draft, setDraft, posting, setPosting, onBack, onClose }) {
+export default function CardComments({ cardId, title, readOnly, draft, setDraft, posting, setPosting, onBack, onClose }) {
     const path = `/cards/${cardId}/comments`;
     const heading = useRef(null);
     const [page, setPage] = useState(null);
@@ -95,7 +95,7 @@ export default function CardComments({ cardId, title, draft, setDraft, posting, 
                     <h2 ref={heading} tabIndex={-1}>Comments</h2>
                     <p>{title}</p>
                 </div>
-                {page?.can_post && (
+                {page?.can_post && !readOnly && (
                     <form className="card-comments-form" onSubmit={post}>
                         <textarea aria-label="Add a comment" rows={3} placeholder="Add a comment…"
                             maxLength={limit} value={draft} disabled={posting}
@@ -109,7 +109,9 @@ export default function CardComments({ cardId, title, draft, setDraft, posting, 
                         </div>
                     </form>
                 )}
-                {page && !page.can_post && <p className="card-comments-signin">Sign in to leave a comment.</p>}
+                {page && (readOnly || !page.can_post) && <p className="card-comments-signin">
+                    {readOnly ? 'Only the creator can manage this private discussion.' : 'Sign in to leave a comment.'}
+                </p>}
                 {error && <p role="alert">{error}</p>}
                 {!page && !loading && <button className="card-comment-action" type="button" onClick={() => load()}>Try again</button>}
                 {page && (page.comments.length ? (
@@ -126,7 +128,7 @@ export default function CardComments({ cardId, title, draft, setDraft, posting, 
                                     </div>
                                     <p>{comment.body}</p>
                                 </div>
-                                {page.can_delete && (
+                                {page.can_delete && !readOnly && (
                                     <button type="button" className="card-comment-action card-comments-delete"
                                         title="Delete comment" aria-label={`Delete comment by ${comment.username}`}
                                         disabled={busy} onClick={() => remove(comment)}>

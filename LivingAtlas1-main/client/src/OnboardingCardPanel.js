@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import './OnboardingCardPanel.css';
 
@@ -6,7 +6,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '#content-2',
         title: 'Projects',
-        description: 'Browse public projects and, when signed in, your own private projects. Choose tiles or compact list rows.',
+        description: 'Browse public projects as tiles or compact rows. Private projects are visible to the creator and Atlas administrators.',
         placement: 'left',
     },
     {
@@ -18,13 +18,13 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="card-toolbar"]',
         title: 'Toolbar',
-        description: 'Choose Add Project to create or resume a draft. Use Filter to combine a category, tags and favorites. Select In View to limit the list to the area on your map.',
+        description: 'Choose Add to create or resume a draft. Open Filter for advanced search by topic, study area, researcher, years, data availability and more. Choose Apply.',
         placement: 'left',
     },
     {
         selector: '[data-onboarding-target="card-searchbar"]',
         title: 'Search Area',
-        description: 'Search for words in project titles. The count updates with your search and filters. Map markers stay in place. Choose Clear all to reset the list.',
+        description: 'Try “Yakima temperature” and press Enter. Each word can match a different field. Remove a filter with × or choose Clear all. In View limits results to the map area.',
         placement: 'left',
     },
     {
@@ -36,7 +36,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="onboarding-single-card"]',
         title: 'Single Project',
-        description: 'Hover over a list row to preview the project. Projects without a photo show a sketch of the study area or sampling sites. Click the title to open details.',
+        description: 'Check the research years and status when available. Hover over a row for a preview. Projects without a photo show a sketch of the study area or sampling sites.',
         placement: 'left',
         requiresCard: true,
     },
@@ -50,7 +50,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="onboarding-single-card"]',
         title: 'Learn More Modal',
-        description: 'Clicking the project text area will open the Learn More modal with detailed information and management options.',
+        description: 'Choose the title to read the research details or copy a link to this project. Sharing a link keeps the same access rules.',
         placement: 'left',
         requiresCard: true,
     },

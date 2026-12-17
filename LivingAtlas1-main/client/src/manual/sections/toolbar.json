@@ -3,7 +3,7 @@
   "id": "toolbar",
   "title": "Project Panel Toolbar",
   "navigationLabel": "Project Panel Toolbar",
-  "summary": "Tools for adding projects, sorting, filtering, and switching views.",
+  "summary": "Find studies by keyword, researcher, location, period and data availability. Combine filters and switch views.",
   "manualPath": "/user-manual?section=toolbar",
   "blocks": [
     {
@@ -23,7 +23,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The toolbar at the top of the project panel provides controls to add projects, adjust the sort order, filters, view modes, and docking side. Hover each element in the demo below to see its interactive state."
+          "text": "Open Projects to search the atlas. For example, enter Yakima temperature and press Enter. Choose Filter to narrow the results by study period, research method or data availability."
         }
       ]
     },
@@ -33,7 +33,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Use the titlebar's Help button for the manual, Tutorial to replay the project tour, and × to collapse the panel. Reopening it retains the current search, filters, and view mode during the session. Closest To Me sorting needs your current location; Closest To Pin needs a location selected with the map search first."
+          "text": "Use Help to open the manual, Start onboarding to replay the tour, or × to collapse the panel. Reopen the panel to continue with the same search, filters and view."
         }
       ]
     },
@@ -75,7 +75,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Opens a dropdown to choose the project ordering: "
+          "text": "Choose "
         },
         {
           "type": "strong",
@@ -105,7 +105,7 @@
         },
         {
           "type": "text",
-          "text": ", "
+          "text": " by posting date, "
         },
         {
           "type": "strong",
@@ -118,7 +118,7 @@
         },
         {
           "type": "text",
-          "text": ", or"
+          "text": " using your current location, or"
         },
         {
           "type": "text",
@@ -135,7 +135,7 @@
         },
         {
           "type": "text",
-          "text": ". Click Apply to confirm the selection or Clear to reset to default order."
+          "text": " after selecting a location with map search. Choose Apply to confirm, or Clear to restore the default order."
         }
       ]
     },
@@ -145,7 +145,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Filter"
+          "text": "Filter · Advanced search"
         }
       ],
       "role": "feature-title"
@@ -156,7 +156,27 @@
       "content": [
         {
           "type": "text",
-          "text": "Open Filter to choose a category, add one or more tags or limit results to your favorites. Choose Apply to confirm. Clear resets the menu options. If you select multiple tags, each result must have all of them. The Filter badge shows how many filters are active."
+          "text": "Try Filter in this example without changing your project list. Combine Research topic, Study area, Researcher, Organization, Methodology and Category. Researcher includes the author, project creator, principal investigator and team. Study area looks for a place name entered by the researcher."
+        }
+      ]
+    },
+    {
+      "id": "toolbar-period",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Set From and To under Research period, or leave either blank. Studies match if they overlap the selected years, including both endpoints. A study from 2017 to 2019 matches 2019–2024 even if posted in 2026. Undated projects drop out of a year search. An ongoing study with a start year and no end year runs through the current year."
+        }
+      ]
+    },
+    {
+      "id": "toolbar-tags",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Choose Project status or Data availability to refine the results. Press Enter or + to add a tag. Each project must match all selected tags and filters. Choose Apply. The Filter badge counts active menu choices. Select × on a filter to remove it, or use Clear inside the menu to reset the menu choices."
         }
       ]
     },
@@ -177,7 +197,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Sign in, open Filter, select Show only favorited projects and choose Apply. You can combine favorites with a title search, category and tags. Click outside the menu or press Escape to close it without applying pending changes."
+          "text": "Sign in, open Filter, select Show only favorited projects and choose Apply. You can combine favorites with keywords, research filters and In View. Click outside the menu or press Escape to discard pending changes."
         }
       ]
     },
@@ -271,20 +291,7 @@
         },
         {
           "type": "text",
-          "text": " (compact rows showing just the title and action buttons). The icon shows the mode you will switch"
-        },
-        {
-          "type": "em",
-          "content": [
-            {
-              "type": "text",
-              "text": "to"
-            }
-          ]
-        },
-        {
-          "type": "text",
-          "text": " when clicked. The button is highlighted when list view is active. List view is fixed at 310 pixels wide and cannot be resized. Grid view restores its adjustable width. When Projects and GIS both dock on the left, list view is used automatically. The bordered, square-cornered list area joins the toolbar and keeps rows inside the panel, including during hover movement. Hover a row for about half a second to see its project tile preview toward the map: to the left of a right-docked panel, or to the right of a left-docked panel. Moving off the row dismisses it; very narrow spaces may hide the preview."
+          "text": " (compact rows with study years, status and organization when available). Hover over a row for half a second to preview the tile beside the panel, or choose the title to open the project. List view uses a fixed width of 310 pixels. Grid view restores the adjustable width. When Projects and GIS both dock on the left, the panel switches to list view automatically."
         }
       ]
     },
@@ -326,7 +333,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Type a keyword and press "
+          "text": "Type one or more words and press "
         },
         {
           "type": "strong",
@@ -339,7 +346,7 @@
         },
         {
           "type": "text",
-          "text": " or click the search button to search for projects by title. Click the"
+          "text": " or choose Search. Every word must appear, in any order. Different words can match the title, description, author, creator, organization, category, tags or research details. Use the"
         },
         {
           "type": "text",
@@ -356,7 +363,7 @@
         },
         {
           "type": "text",
-          "text": " button to clear the title search. In View stays active while you search. Choose Clear all to remove the search and filters and return to All."
+          "text": " beside the search box to clear just the keywords. In View stays active while you search. Choose Clear all to remove every filter and keyword and return to All."
         }
       ]
     },
@@ -377,7 +384,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The count reflects every active filter. If all matches are outside the map, choose Search everywhere to keep your search and widen the area. If nothing matches, try a shorter title or choose Show all projects. If a request fails, choose Try again to repeat the search."
+          "text": "The count reflects every active filter and includes only projects you can view. If all matches are outside the map, choose Search everywhere to keep your search and widen the area. If nothing matches, remove a filter, try fewer keywords or choose Show all projects. If a request fails, choose Try again to repeat the search."
         }
       ]
     }
@@ -402,7 +409,7 @@
     {
       "id": "toolbar-example-04",
       "kind": "react-demo",
-      "caption": "Interactive example 4"
+      "caption": "Try the advanced search filters for Yakima and 2019–2024."
     },
     {
       "id": "toolbar-example-05",

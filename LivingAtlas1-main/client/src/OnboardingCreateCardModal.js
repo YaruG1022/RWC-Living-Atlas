@@ -18,13 +18,25 @@ const ONBOARDING_STEPS = [
     {
         selector: '#project-visibility',
         title: 'Who can see this project?',
-        description: 'Public shares the location, contact email, photos, files and linked layers with everyone. Choose Private to keep the project visible only to you. Check your choice beside Submit.',
+        description: 'Public shares your project, contact email, files and locations with everyone. Private limits viewing to you and administrators. Check your choice beside Submit.',
         placement: 'left',
     },
     {
         selector: '.project-draft-notice',
         title: 'Save a draft',
         description: 'Choose Save draft, then return through Add Project → Resume draft in this tab. Reselect files and images. Closing the tab, switching accounts or signing out clears your draft.',
+        placement: 'left',
+    },
+    {
+        selector: '[data-onboarding-target="create-card-description"]',
+        title: 'Draft a Description',
+        description: 'Add a link, image, or file, then choose Generate with AI. If Description already has text, preview the suggestion and choose Use draft to replace it. Review the draft before submitting.',
+        placement: 'left',
+    },
+    {
+        selector: '[data-onboarding-target="create-card-research"] > summary',
+        title: 'Research details',
+        description: 'Expand this optional section to add study years, team, methods and data availability. Use the years you conducted the research. The Atlas records the posting date separately.',
         placement: 'left',
     },
     {
@@ -43,12 +55,6 @@ const ONBOARDING_STEPS = [
         selector: '[data-onboarding-target="create-card-file-upload"]',
         title: 'File Upload Area',
         description: 'Attach supporting files (for example PDFs, datasets, or documents) to this project.',
-        placement: 'left',
-    },
-    {
-        selector: '[data-onboarding-target="create-card-description"]',
-        title: 'Draft a Description',
-        description: 'Add a link, image, or file, then choose Generate with AI. If Description already has text, preview the suggestion and choose Use draft to replace it. Review the draft before submitting.',
         placement: 'left',
     },
     {

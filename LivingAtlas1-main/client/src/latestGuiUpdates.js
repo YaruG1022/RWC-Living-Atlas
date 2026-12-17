@@ -143,12 +143,46 @@ const novemberGuiUpdates = [
 // Newest first. Earlier September releases remain in their existing sections.
 export const guiReleases = [
     {
+        date: '12/15/2026',
+        groups: [
+            {
+                title: 'Advanced Project Search',
+                items: [
+                    'Search across project titles, descriptions, tags, people, organizations and research details. Words can match different fields in the same project.',
+                    'Open Filter to combine a topic, study area, researcher, organization, methodology, status or data availability. Research years match overlapping studies, regardless of when they were posted.',
+                    'Remove one filter at a time or choose Clear all. The result count reflects the active filters and map scope.',
+                ],
+            },
+            {
+                title: 'Research Details',
+                items: [
+                    'Create or edit a project to record the study period, status, area, team, research questions, methods, variables and sampling frequency. All research fields are optional and saved in new project drafts.',
+                    'Describe how to obtain and reuse data. Add a license, datasets, publications and a digital object identifier (DOI). Project details now group related information and distinguish study years from posting and update dates.',
+                ],
+            },
+            {
+                title: 'Project Links and Citations',
+                items: [
+                    'Choose Copy link to share a stable project address. The link still works after a title change and respects project visibility.',
+                    'Use Cite for an APA or BibTeX reference, Export metadata for a JSON file, or View on map to locate the project. The PDF download also includes research details.',
+                ],
+            },
+            {
+                title: 'Administrator Access to Private Projects',
+                items: [
+                    'Administrators can now view private projects, including their locations, images, attachments, linked layers and discussions. Only the creator can edit or delete a private project or manage its comments.',
+                    'Other members and visitors cannot open a private project, even with its link.',
+                ],
+            },
+        ],
+    },
+    {
         date: '12/12/2026',
         groups: [
             {
                 title: 'Private Projects',
                 items: [
-                    'Only the creator can open a private project, even through a direct link. Search, profiles, the map, tags, photos, files, comments and linked layers all follow this rule.',
+                    'Private projects were restricted to the creator across search, profiles, the map, tags, photos, files, comments and linked layers. The December 15 update added read access for administrators.',
                     'New projects start as Public. Check Visibility at the top of the form or beside Submit before sharing locations, contact details or files.',
                 ],
             },

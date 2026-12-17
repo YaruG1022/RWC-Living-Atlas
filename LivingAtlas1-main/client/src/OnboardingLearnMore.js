@@ -3,13 +3,20 @@ import ReactDOM from 'react-dom';
 import './OnboardingCardPanel.css';
 
 // Steps at this index and beyond require edit mode in Card.js
-export const LEARN_MORE_EDIT_MODE_STEP = 4;
+export const LEARN_MORE_EDIT_MODE_STEP = 5;
 
 const LEARN_MORE_STEPS = [
     {
+        selector: '[data-onboarding-target="project-sharing"]',
+        title: 'Share and cite a project',
+        description: 'Use Copy link to share this project with people who have access. Cite offers APA and BibTeX. Export metadata saves a JSON file. View on map takes you to the study area.',
+        placement: 'bottom',
+        scrollTo: '[data-onboarding-target="project-sharing"]',
+    },
+    {
         selector: '[data-onboarding-target="learn-more-text-area"]',
         title: 'Text and Data Area',
-        description: 'Browse metadata, description, tags, files, and linked layers. Map location shows the actual markers, polygon or image footprint. Click its preview to close details and locate the project on the map; unsaved edits may require confirmation.',
+        description: 'Look for the research team, study design, data availability and publications. Research years appear with the title. Posted and Last updated refer to the Atlas record.',
         placement: 'left',
         scrollTo: '[data-onboarding-target="learn-more-text-area"]',
     },
@@ -23,7 +30,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-toolbar"]',
         title: 'Top Toolbar',
-        description: 'Open Comments to read the discussion. Sign in and choose Post comment to contribute. On public projects, the creator and admins can delete comments. Only the creator can open a private discussion.',
+        description: 'Open Comments to read the discussion. Sign in to post on public projects. The creator and administrators can moderate public comments. Administrators can read private discussions on other projects.',
         placement: 'bottom',
         scrollTo: '[data-onboarding-target="learn-more-toolbar"]',
     },
@@ -51,7 +58,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-text-area"]',
         title: 'Edit Mode - Fields Editing',
-        description: 'Press Enter to add a tag and × to remove it. Contact Email does not change ownership. Check Visibility before saving. Public shares locations and files with everyone. Private limits access to the creator.',
+        description: 'Expand Research details to update the study period, methods and data. Press Enter to add a tag. Check Visibility before saving. Only the creator and administrators can view a private project.',
         placement: 'left',
         scrollTo: '[data-onboarding-target="learn-more-text-area"]',
     },
@@ -79,7 +86,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-arcgis-section"]',
         title: 'Edit Mode - ArcGIS & Custom Layers',
-        description: 'Anyone can open layers linked to a public project. Only the creator can open them through a private project. Check a layer to show it on your map. Your choices affect only your view.',
+        description: 'Anyone can open layers linked to a public project. The creator and administrators can open them through a private project. Check a layer to show it on your map. Your choices affect only your view.',
         placement: 'left',
         scrollTo: '[data-onboarding-target="learn-more-arcgis-section"]',
     },
@@ -146,7 +153,8 @@ function getTooltipLayout(targetRect, preferredPlacement = 'left') {
     };
 }
 
-function LearnMoreOnboarding({ isOpen, onClose, isModalOpen, onStepChange }) {
+function LearnMoreOnboarding({ isOpen, onClose, isModalOpen, onStepChange, canEdit = true }) {
+    const stepCount = canEdit ? LEARN_MORE_STEPS.length : LEARN_MORE_EDIT_MODE_STEP - 1;
     const [stepIndex, setStepIndex] = useState(0);
     const [targetRect, setTargetRect] = useState(null);
 
@@ -164,12 +172,12 @@ function LearnMoreOnboarding({ isOpen, onClose, isModalOpen, onStepChange }) {
 
     const goPrev = useCallback(() => setStepIndex((prev) => Math.max(0, prev - 1)), []);
     const goNext = useCallback(() => {
-        if (stepIndex >= LEARN_MORE_STEPS.length - 1) {
+        if (stepIndex >= stepCount - 1) {
             onClose?.();
             return;
         }
-        setStepIndex((prev) => Math.min(LEARN_MORE_STEPS.length - 1, prev + 1));
-    }, [stepIndex, onClose]);
+        setStepIndex((prev) => Math.min(stepCount - 1, prev + 1));
+    }, [stepIndex, onClose, stepCount]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -261,7 +269,7 @@ function LearnMoreOnboarding({ isOpen, onClose, isModalOpen, onStepChange }) {
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="card-onboarding-progress">
-                    Step {stepIndex + 1} of {LEARN_MORE_STEPS.length}
+                    Step {stepIndex + 1} of {stepCount}
                 </div>
                 <h4>{activeStep.title}</h4>
                 <p>{activeStep.description}</p>
@@ -269,7 +277,7 @@ function LearnMoreOnboarding({ isOpen, onClose, isModalOpen, onStepChange }) {
                     <button type="button" onClick={goPrev} disabled={stepIndex === 0}>Previous</button>
                     <button type="button" onClick={onClose}>Close</button>
                     <button type="button" className="primary" onClick={goNext}>
-                        {stepIndex === LEARN_MORE_STEPS.length - 1 ? 'Finish' : 'Next'}
+                        {stepIndex === stepCount - 1 ? 'Finish' : 'Next'}
                     </button>
                 </div>
             </div>

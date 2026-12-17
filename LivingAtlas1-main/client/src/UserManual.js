@@ -51,6 +51,9 @@ import {
   faArrowsToCircle,
 } from '@fortawesome/free-solid-svg-icons';
 import { CardTags } from './CardTags';
+import FilterDropdown from './FilterDropdown';
+import ProjectFilterChips, { activeFilters } from './ProjectFilterChips';
+import ResearchFields from './ResearchFields';
 import { faHeart as regularHeart, faFolder, faComments, faCircleCheck, faImages } from '@fortawesome/free-regular-svg-icons';
 import LearnMoreGallery from './LearnMoreGallery';
 import ManualGalleryDemo from './manual/ManualGalleryDemo';
@@ -92,6 +95,32 @@ const findGroupForSection = (sectionId) => {
     return (section.children || []).some((child) => child.id === sectionId);
   })) || null;
 };
+
+function ResearchExample() {
+  const [research, setResearch] = useState({
+    start_year: 2019, end_year: 2024, status: 'Completed', study_area: 'Yakima River Basin',
+    methodology: 'Stream temperature surveys', variables: 'Water temperature',
+    sampling_frequency: 'Weekly', data_availability: 'On request',
+  });
+  return <ResearchFields value={research} onChange={setResearch} />;
+}
+
+function ProjectFilterExample() {
+  const [categoryValue, onCategoryChange] = useState('');
+  const [activeTagFilters, onTagFiltersChange] = useState([]);
+  const [favoritesOnly, onFavoritesChange] = useState(false);
+  const [researchFilters, onResearchChange] = useState({ study_area: 'Yakima', start_year: '2019', end_year: '2024' });
+  const controls = {
+    categoryValue, onCategoryChange, activeTagFilters, onTagFiltersChange,
+    favoritesOnly, onFavoritesChange, researchFilters, onResearchChange, canUseFavorites: true,
+  };
+  return (
+    <div className="um-isolated-demo" style={{ width: 200, maxWidth: '100%', boxSizing: 'border-box', flexDirection: 'column', alignItems: 'flex-start' }}>
+      <FilterDropdown {...controls} />
+      <ProjectFilterChips chips={activeFilters(controls)} />
+    </div>
+  );
+}
 
 function UserManual() {
   const [activeSection, setActiveSection] = useState('home');
@@ -398,7 +427,11 @@ function UserManual() {
 
               {/* Title */}
               <div className="card-title-row">
-                <h2 className="card-title">Sample Dataset Title</h2>
+                <h2 className="card-title">Yakima River Water Temperature</h2>
+              </div>
+              <div className="card-study-line">
+                <span>2019–2024</span>
+                <b>Completed</b>
               </div>
 
               {/* Tags + zoom */}
@@ -725,7 +758,7 @@ function UserManual() {
               </button>
             </div>
             <div className="card-panel-searchbar">
-              <input type="text" placeholder="Search project titles…" readOnly />
+              <input type="text" placeholder="Search projects, researchers, topics…" readOnly />
               <button type="button" className="card-panel-searchbar-btn search" title="Search">
                 <FontAwesomeIcon icon={faSearch} />
               </button>
@@ -775,25 +808,13 @@ function UserManual() {
           {/* 4. Filter Dropdown */}
           <div className="um-feature-row">
             <div className="um-feature-demo" data-manual-example="toolbar-example-04">
-              <div className="um-isolated-demo" style={{ display: 'flex', gap: '8px' }}>
-                <div className="filter-dropdown">
-                  <button type="button" className="filter-dropdown-trigger" style={{ pointerEvents: 'none' }}>
-                    <FontAwesomeIcon icon={faFilter} />
-                    <span>Filter</span>
-                  </button>
-                </div>
-                <div className="filter-dropdown">
-                  <button type="button" className="filter-dropdown-trigger active" style={{ pointerEvents: 'none' }}>
-                    <FontAwesomeIcon icon={faFilter} />
-                    <span>Filter</span>
-                    <span className="filter-dropdown-badge">2</span>
-                  </button>
-                </div>
-              </div>
+              <ProjectFilterExample />
             </div>
             <div className="um-feature-info">
               <p className="um-feature-title"><ManualText sectionId="toolbar" blockId="toolbar-008" onNavigate={navTo} /></p>
               <p className="um-feature-desc"><ManualText sectionId="toolbar" blockId="toolbar-009" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="toolbar" blockId="toolbar-period" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="toolbar" blockId="toolbar-tags" onNavigate={navTo} /></p>
             </div>
           </div>
 
@@ -863,7 +884,7 @@ function UserManual() {
             <div className="um-feature-demo" data-manual-example="toolbar-example-09">
               <div className="um-searchbar-demo">
                 <div className="card-panel-searchbar">
-                  <input type="text" defaultValue="watershed" readOnly />
+                  <input type="text" defaultValue="Yakima temperature" readOnly />
                   <button type="button" className="card-panel-searchbar-btn search" title="Search" style={{ pointerEvents: 'none' }}>
                     <FontAwesomeIcon icon={faSearch} />
                   </button>
@@ -918,7 +939,7 @@ function UserManual() {
             <label htmlFor="manual-visibility">Visibility:</label>
             <select id="manual-visibility" disabled className="um-form-input-mock">
               <option>Public (visible to everyone)</option>
-              <option>Private (only visible to me)</option>
+              <option>Private (creator and administrators)</option>
             </select>
             <label>Author Name (required):</label>
             <input type="text" readOnly placeholder="Jane Doe" className="um-form-input-mock" />
@@ -1029,6 +1050,19 @@ function UserManual() {
             <div className="um-feature-info">
               <p className="um-feature-title"><ManualText sectionId="add-card" blockId="add-card-007" onNavigate={navTo} /></p>
               <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-008" onNavigate={navTo} /></p>
+            </div>
+          </div>
+
+          <div className="um-feature-row">
+            <div className="um-feature-info">
+              <p className="um-feature-title"><ManualText sectionId="add-card" blockId="add-card-research-title" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-research-period" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-research-methods" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-research-data" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="add-card" blockId="add-card-research-example-note" onNavigate={navTo} /></p>
+              <div data-manual-example="add-card-research-example">
+                <ResearchExample />
+              </div>
             </div>
           </div>
 
@@ -1396,6 +1430,8 @@ function UserManual() {
       <section className="um-section">
         <h2><ManualText sectionId="detail-view" blockId="detail-view-001" onNavigate={navTo} /></h2>
         <p className="um-section-desc"><ManualText sectionId="detail-view" blockId="detail-view-002" onNavigate={navTo} /></p>
+        <p className="um-feature-title"><ManualText sectionId="detail-view" blockId="detail-view-sharing" onNavigate={navTo} /></p>
+        <p className="um-feature-desc"><ManualText sectionId="detail-view" blockId="detail-view-permalink" onNavigate={navTo} /></p>
 
         {/* Full static mock of the modal shell */}
         <div className="um-modal-demo-wrapper" data-manual-example="detail-view-example-01">
@@ -1428,17 +1464,31 @@ function UserManual() {
               </div>
             </div>
             <div className="learn-more-modal-body um-modal-body-preview">
-              <LearnMoreGallery images={[1, 2, 3, 4, 5].map(id => ({ id, url: '/manual-sample-image.svg' }))} editing={false} onOpen={() => {}} onSeeAll={() => {}} />
-              <div className="learn-more-modal-title-section">
+              <div className="project-heading">
+                <div className="project-heading-meta">
+                  <span>Watershed</span><span className="project-heading-status">Completed</span><span>2014–2023</span>
+                </div>
                 <h2>Yakima River Basin Watershed Study</h2>
-                <p className="learn-more-modal-subtitle">Watershed</p>
+                <div className="project-actions-row">
+                  {['Copy link', 'Cite', 'Export metadata', 'View on map'].map(label =>
+                    <button type="button" key={label} disabled>{label}</button>)}
+                </div>
               </div>
+              <div data-onboarding-target="learn-more-image-area">
+                <LearnMoreGallery images={[1, 2, 3, 4, 5].map(id => ({ id, url: '/manual-sample-image.svg' }))} editing={false} onOpen={() => {}} onSeeAll={() => {}} />
+              </div>
+              <h3>Research team</h3>
               <div className="learn-more-fields-grid">
                 <p><strong>Author:</strong> Jane Smith</p>
                 <p><strong>Project Creator:</strong> jsmith</p>
                 <p><strong>Contact Email:</strong> research-contact@example.org</p>
                 <p><strong>Funding:</strong> NSF Grant #12345</p>
                 <p><strong>Organization:</strong> Rivers, Watersheds, Communities (RWC)</p>
+              </div>
+              <h3>Study design</h3>
+              <div className="learn-more-fields-grid">
+                <p><strong>Methodology:</strong> Field survey</p>
+                <p><strong>Sampling frequency:</strong> Monthly</p>
               </div>
               <div className="learn-more-location-section">
                 <p><strong>Map location:</strong></p>
@@ -1830,7 +1880,7 @@ function UserManual() {
                   <p style={{ margin: '0 0 4px' }}><strong>Visibility:</strong></p>
                   <select className="learn-more-inline-input" style={{ pointerEvents: 'none' }}>
                     <option>Public (visible to everyone)</option>
-                    <option>Private (only visible to me)</option>
+                    <option>Private (creator and administrators)</option>
                   </select>
                 </div>
               </div>

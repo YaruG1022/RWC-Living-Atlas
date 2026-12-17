@@ -3,7 +3,7 @@
   "id": "add-card",
   "title": "Project Creation Form",
   "navigationLabel": "Project Creation Form",
-  "summary": "Choose who can see a project, resume a draft, add research sites, attach files and link layers.",
+  "summary": "Set project visibility, resume a draft, record study years and methods, describe data access, map sites and attach files.",
   "manualPath": "/user-manual?section=add-card",
   "blocks": [
     {
@@ -147,7 +147,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Check Visibility before adding sensitive locations or files. A new project starts as Public. Anyone can see its contact email, sites, images, attachments, comments and linked layers. Choose Private for a project only you can see. Your setting appears beside Submit. Select the setting to change it. External websites and files you share elsewhere keep their own access rules."
+          "text": "Check Visibility before adding sensitive locations or files. A new project starts as Public. Anyone can see its contact email, sites, images, attachments, comments and linked layers. Choose Private to limit viewing to yourself and Atlas administrators. Select the visibility summary beside Submit to change it. External websites and files you share elsewhere keep their own access rules."
         }
       ]
     },
@@ -178,7 +178,7 @@
       "content": [
         {
           "type": "text",
-          "text": "A draft keeps text, point and polygon locations, and layer selections. When you resume, reselect files and images, place image overlays again and recreate file links in the description. If the form reports Draft not saved, keep it open and check browser storage. To discard your work, choose Cancel or Start over, then confirm Discard draft."
+          "text": "A draft keeps text, research details, point and polygon locations, and layer selections. When you resume, reselect files and images, place image overlays again and recreate file links in the description. If the form reports Draft not saved, keep it open and check browser storage. To discard your work, choose Cancel or Start over, then confirm Discard draft."
         }
       ]
     },
@@ -359,6 +359,57 @@
         {
           "type": "text",
           "text": " to replace it. A notice identifies sources the app could not read. Review or edit the draft before submitting the project."
+        }
+      ]
+    },
+    {
+      "id": "add-card-research-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Describe your study"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "add-card-research-period",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Expand Research details below Organization. All fields are optional. Use four-digit years for the actual study period. For a survey conducted from 2019 to 2024, enter 2019 and 2024 even if you post it in 2026. For an ongoing study, select Ongoing and leave End year blank. The Atlas records the posting date separately."
+        }
+      ]
+    },
+    {
+      "id": "add-card-research-methods",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Name the study area, principal investigator and research team. Describe the questions, methods, study variables and sampling frequency. Adding the area and methodology helps other researchers find your project in search."
+        }
+      ]
+    },
+    {
+      "id": "add-card-research-data",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Choose Data availability and enter the data license. List datasets and publications on separate lines. For one digital object identifier (DOI), enter the identifier or its doi.org link. Data availability describes how to request or obtain the data. Anyone who can view the project can still see its attachments. Check Visibility before uploading sensitive files."
+        }
+      ]
+    },
+    {
+      "id": "add-card-research-example-note",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Open the sample below to try the form. Changes stay in this example."
         }
       ]
     },
@@ -818,6 +869,11 @@
       "id": "add-card-example-04",
       "kind": "react-demo",
       "caption": "Interactive example 4"
+    },
+    {
+      "id": "add-card-research-example",
+      "kind": "react-demo",
+      "caption": "Research details for a river temperature survey"
     },
     {
       "id": "add-card-example-05",

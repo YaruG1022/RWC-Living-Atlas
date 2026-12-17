@@ -36,3 +36,13 @@ Windows、Python 3.12.12、Node.js 22.13.1、PostgreSQL 17、Chrome。运行前�
 ## 兼容与回退
 
 保留前端默认 Render 地址和后端 `DATABASE_URL` 优先级。旧项目新增的研究字段默认为空，原先未知的更新时间留空。项目编号序列（sequence）从现有最大值之后开始，重启时不会倒退。回退（rollback）时保留数据列和序列，停写后切换版本，保留序列分配逻辑，避免与旧的最大编号加一写法并行，防止链接被分配给其他项目。旧版本会恢复仅创建者可查看私有项目的规则。
+
+## 2026-12-16 引用区对齐复测
+
+从 `8b53f38` 到 `e27be76`，仅调整引用区样式和 12 月 15 日更新文字。在本机 `localhost:3001/projects/20` 打开 Cite，测量下拉框与 Copy citation 的上下边缘。修正前按钮顶部偏高 13.4 像素，底部偏高 14.2 像素。修正后在 670 × 782 和 390 × 844 下分别选择 APA 与 BibTeX，四组结果均为高度 36 像素，上下边缘偏差为零。
+
+本机预览构建（build）通过，仍有警告。首次执行测试时目录参数缺失，改正后 Jest 的默认匹配规则又未匹配含点号的预览目录。核对源文件与预览副本一致后，在预览目录运行下列命令，三组共 37 项全部通过。仅检查展示与切换，未写入项目数据，未执行负载测试。
+
+```powershell
+node node_modules/react-scripts/scripts/test.js --transformIgnorePatterns 'node_modules/(?!axios)/' --watchAll=false --runInBand --silent --testMatch '**/src/**/*.test.js' --runTestsByPath src/Card.close.test.js src/Changelog.test.js src/projectResearch.test.js
+```

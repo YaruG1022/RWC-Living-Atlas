@@ -2,8 +2,10 @@
 
 import json
 import logging
+import re
 from contextlib import contextmanager
 from datetime import datetime
+from typing import Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, PositiveInt, StrictBool, conint, constr, validator
@@ -48,6 +50,17 @@ class Member(Action):
         return value
 
 
+TeamRole = Literal["viewer", "editor", "project_editor"]
+
+
+class RoleChange(Member):
+    role: TeamRole
+
+
+class Invitation(RoleChange):
+    role: TeamRole = "editor"
+
+
 class Decision(Action):
     accept: StrictBool
 
@@ -61,6 +74,37 @@ class ResearchChange(Action):
         if not isinstance(value, dict):
             raise ValueError("Research details must be an object.")
         return value
+
+
+class DetailsChange(Action):
+    updated_at: datetime | None = Field(...)
+    title: constr(strict=True, strip_whitespace=True, min_length=1, max_length=255)
+    name: constr(strict=True, strip_whitespace=True, min_length=1, max_length=255)
+    contact_email: constr(strict=True, strip_whitespace=True, max_length=255)
+    org: constr(strict=True, max_length=255)
+    funding: constr(strict=True, max_length=255)
+    description: constr(strict=True, max_length=2000)
+
+    @validator("title", "name", "contact_email", "org", "funding", "description")
+    def valid_text(cls, value):
+        if "\0" in value:
+            raise ValueError("Invalid project details.")
+        return value
+
+    @validator("contact_email")
+    def valid_email(cls, value):
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("Enter a valid contact email.")
+        return value
+
+
+class Project(NamedTuple):
+    creator: int
+    research: dict
+    updated_at: datetime | None
+    suspended: bool
+    team_only: bool
+    details: dict
 
 
 class ReadNotifications(Action):
@@ -114,7 +158,7 @@ def _projects(cursor, account):
     cursor.execute(f"""
         SELECT c.CardID, c.Title, c.Organization, cat.CategoryLabel, COALESCE(c.is_public, TRUE),
                c.updated_at, owner.Username, c.UserID = %(viewer_id)s, fav.UserID IS NOT NULL,
-               follower.user_id IS NOT NULL, member.status
+               follower.user_id IS NOT NULL, member.role, c.team_only
         FROM Cards c
         JOIN Users owner ON owner.UserID = c.UserID
         LEFT JOIN Categories cat ON cat.CategoryID = c.CategoryID
@@ -122,6 +166,7 @@ def _projects(cursor, account):
         LEFT JOIN project_follows follower ON follower.card_id = c.CardID AND follower.user_id = %(viewer_id)s
         LEFT JOIN project_collaborators member
             ON member.card_id = c.CardID AND member.user_id = %(viewer_id)s AND NOT owner.Is_Suspended
+            AND member.status = 'editor'
         WHERE {VISIBLE_PROJECT}
           AND (c.UserID = %(viewer_id)s OR fav.UserID IS NOT NULL OR follower.user_id IS NOT NULL
                OR member.user_id IS NOT NULL OR c.CardID = ANY(%(recent)s))
@@ -129,9 +174,10 @@ def _projects(cursor, account):
     """, {"viewer_id": viewer, "viewer_admin": admin, "recent": recent})
     result = {"projects": [], "saved": [], "following": [], "collaborating": [], "invitations": []}
     by_id = {}
-    for card_id, title, org, category, public, updated, creator, owned, saved, following, role in cursor.fetchall():
+    for card_id, title, org, category, public, updated, creator, owned, saved, following, role, team in cursor.fetchall():
         project = {"cardID": card_id, "title": title, "org": org, "category": category,
-                   "is_public": public, "updated_at": updated, "username": creator}
+                   "is_public": public, "team_only": team, "updated_at": updated, "username": creator,
+                   "role": "owner" if owned else role or "viewer"}
         by_id[card_id] = project
         if owned:
             result["projects"].append(project)
@@ -139,17 +185,35 @@ def _projects(cursor, account):
             result["saved"].append(project)
         if public and following:
             result["following"].append(project)
-        if public and role:
-            result["collaborating" if role == "editor" else "invitations"].append(project)
+        if (public or team) and role:
+            result["collaborating"].append(project)
     result["recent"] = [by_id[i] for i in recent if i in by_id]
+    # A pending invitation is not read access. Never add its card to the
+    # recent/saved lookup or include details from the full project query.
+    cursor.execute("""
+        SELECT c.CardID, c.Title, owner.Username, c.team_only, m.role
+        FROM project_collaborators m JOIN Cards c ON c.CardID = m.card_id
+        JOIN Users owner ON owner.UserID = c.UserID AND NOT owner.Is_Suspended
+        WHERE m.user_id = %s AND m.status = 'invited' AND (c.is_public IS NOT FALSE OR c.team_only)
+        ORDER BY c.updated_at DESC NULLS LAST, c.CardID DESC
+    """, (viewer,))
+    result["invitations"] = [
+        {"cardID": cid, "title": title, "username": creator, "team_only": team, "is_public": not team, "role": role}
+        for cid, title, creator, team, role in cursor.fetchall()
+    ]
     return result
 
 
 _INBOX = """
     FROM workspace_notifications n
-    JOIN Cards c ON c.CardID = n.card_id AND c.is_public IS NOT FALSE
+    JOIN Cards c ON c.CardID = n.card_id
     JOIN Users actor ON actor.UserID = n.actor_id AND NOT actor.Is_Suspended
+    JOIN Users creator ON creator.UserID = c.UserID
+    LEFT JOIN project_collaborators m ON m.card_id = c.CardID AND m.user_id = n.recipient_id
     WHERE n.recipient_id = %s
+      AND (c.is_public IS NOT FALSE OR (c.team_only AND NOT creator.Is_Suspended
+           AND (c.UserID = n.recipient_id OR m.status = 'editor'
+                OR (n.kind = 'invitation' AND m.status = 'invited' AND n.actor_id = c.UserID))))
 """
 
 
@@ -164,22 +228,24 @@ def get_workspace(token: str = Depends(bearer_token)):
         viewer, _, admin = account
         result = _projects(cursor, account)
         cursor.execute(f"""
-            SELECT m.id, c.CardID, c.Title, m.body, m.created_at
+            SELECT m.id, c.CardID, c.Title, m.body, m.created_at, c.team_only, COALESCE(c.is_public, TRUE)
             FROM card_comments m JOIN Cards c ON c.CardID = m.card_id
             WHERE m.user_id = %(viewer_id)s AND {VISIBLE_PROJECT}
             ORDER BY m.id DESC
         """, {"viewer_id": viewer, "viewer_admin": admin})
         result["comments"] = [
-            {"id": mid, "cardID": cid, "title": title, "body": body, "created_at": created}
-            for mid, cid, title, body, created in cursor.fetchall()
+            {"id": mid, "cardID": cid, "title": title, "body": body, "created_at": created,
+             "team_only": team, "is_public": public}
+            for mid, cid, title, body, created, team, public in cursor.fetchall()
         ]
         cursor.execute("""
-            SELECT n.id, n.card_id, c.Title, n.kind, actor.Username, n.created_at, n.read_at IS NOT NULL
+            SELECT n.id, n.card_id, c.Title, n.kind, actor.Username, n.created_at, n.read_at IS NOT NULL,
+                   c.team_only, m.role
         """ + _INBOX + " ORDER BY n.id DESC LIMIT 100", (viewer,))
         result["notifications"] = [
             {"id": nid, "cardID": cid, "title": title, "kind": kind,
-             "actor": actor, "created_at": created, "read": read}
-            for nid, cid, title, kind, actor, created, read in cursor.fetchall()
+             "actor": actor, "created_at": created, "read": read, "team_only": team, "role": role}
+            for nid, cid, title, kind, actor, created, read, team, role in cursor.fetchall()
         ]
         return {**result, **_unread(cursor, viewer)}
 
@@ -210,57 +276,79 @@ def mark_read(action: ReadNotifications, token: str = Depends(bearer_token)):
 
 
 @contextmanager
-def _public_project(token, card_id, *, write=True, owner_only=False, personal=False):
+def _project(token, card_id, *, write=True, owner_only=False, follow=False):
     # Lock before looking up membership. A concurrent transfer, removal or
     # visibility change must take effect before a waiting write is authorized.
     with _workspace(token, write=write) as (cursor, account):
         cursor.execute("""
-            SELECT c.UserID, c.research, c.updated_at, creator.Is_Suspended
+            SELECT c.UserID, c.research, c.updated_at, creator.Is_Suspended, c.team_only,
+                   jsonb_build_object('title', c.Title, 'name', COALESCE(c.Name, ''),
+                       'contact_email', COALESCE(c.ContactEmail, creator.Email),
+                       'org', COALESCE(c.Organization, ''), 'funding', COALESCE(c.Funding, ''),
+                       'description', COALESCE(c.Description, ''))
             FROM Cards c JOIN Users creator ON creator.UserID = c.UserID
-            WHERE c.CardID = %s AND c.is_public IS NOT FALSE
+            WHERE c.CardID = %s AND (c.is_public IS NOT FALSE OR c.team_only)
         """ + (" FOR UPDATE OF c" if write else " FOR SHARE OF c"), (card_id,))
-        project = cursor.fetchone()
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(404, "Project not found.")
+        project = Project(*row)
         # Follows belong to the viewer. A suspended creator's public project
         # remains visible, but its team cannot issue or exercise editing rights.
-        if not project or (project[3] and write and not personal):
+        if (project.suspended and write and not follow) or (follow and project.team_only):
             raise HTTPException(404, "Project not found.")
-        if owner_only and account[0] != project[0]:
+        if owner_only and account[0] != project.creator:
+            if project.team_only and not account[2]:
+                raise HTTPException(404, "Project not found.")
             raise HTTPException(403, "Only the creator can manage the project team.")
-        yield cursor, account[0], project
+        yield cursor, account, project
 
 
 @workspace_router.get("/projects/{card_id}")
 def project_status(card_id: PositiveInt, token: str = Depends(bearer_token)):
-    with _public_project(token, card_id, write=False) as (cursor, viewer, project):
-        creator, research, updated, suspended = project
-        owner = viewer == creator
+    with _project(token, card_id, write=False) as (cursor, account, project):
+        viewer, _, admin = account
+        owner = viewer == project.creator
         members = []
         role = "owner" if owner else "viewer"
+        invitation_role = None
+        member = False
         if owner:
             cursor.execute("""
-                SELECT u.Username, m.status FROM project_collaborators m
+                SELECT u.Username, m.status, m.role FROM project_collaborators m
                 JOIN Users u ON u.UserID = m.user_id WHERE m.card_id = %s ORDER BY u.Username
             """, (card_id,))
-            members = [{"username": name, "status": status} for name, status in cursor.fetchall()]
-        elif not suspended:
+            members = [{"username": name, "status": status, "role": assigned}
+                       for name, status, assigned in cursor.fetchall()]
+        elif not project.suspended:
             cursor.execute("""
-                SELECT status FROM project_collaborators WHERE card_id = %s AND user_id = %s
+                SELECT status, role FROM project_collaborators WHERE card_id = %s AND user_id = %s
             """, (card_id, viewer))
             membership = cursor.fetchone()
             if membership:
-                role = membership[0]
-        cursor.execute("""
-            SELECT notify_comments FROM project_follows WHERE card_id = %s AND user_id = %s
-        """, (card_id, viewer))
-        follow = cursor.fetchone()
+                status, assigned = membership
+                member = status == "editor"
+                role = assigned if member else "invited"
+                invitation_role = None if member else assigned
+        if project.team_only and not (owner or member or admin):
+            raise HTTPException(404, "Project not found.")
+        follow = None
+        if not project.team_only:
+            cursor.execute("""
+                SELECT notify_comments FROM project_follows WHERE card_id = %s AND user_id = %s
+            """, (card_id, viewer))
+            follow = cursor.fetchone()
         return {"owner": owner, "following": bool(follow), "notify_comments": bool(follow and follow[0]),
-                "role": role, "members": members, "research": research, "updated_at": updated}
+                "role": role, "members": members, "member": member, "invitation_role": invitation_role,
+                "team_only": project.team_only, "details": project.details,
+                "research": project.research, "updated_at": project.updated_at}
 
 
 @workspace_router.put("/projects/{card_id}/follow")
 def set_follow(card_id: PositiveInt, action: Follow, token: str = Depends(bearer_token)):
-    with _public_project(token, card_id, personal=True) as (cursor, viewer, project):
-        if viewer == project[0]:
+    with _project(token, card_id, follow=True) as (cursor, account, project):
+        viewer = account[0]
+        if viewer == project.creator:
             raise HTTPException(403, "Creators already receive notifications for their projects.")
         if action.following:
             cursor.execute("""
@@ -286,8 +374,9 @@ def _dismiss_invitation(cursor, card_id, member):
 
 
 @workspace_router.post("/projects/{card_id}/invite", status_code=201)
-def invite(card_id: PositiveInt, action: Member, token: str = Depends(bearer_token)):
-    with _public_project(token, card_id, owner_only=True) as (cursor, owner, _):
+def invite(card_id: PositiveInt, action: Invitation, token: str = Depends(bearer_token)):
+    with _project(token, card_id, owner_only=True) as (cursor, account, _):
+        owner = account[0]
         name = action.username.strip(_NAME_PADDING)
         if not name:
             raise HTTPException(422, "Enter a username.")
@@ -306,18 +395,32 @@ def invite(card_id: PositiveInt, action: Member, token: str = Depends(bearer_tok
         if target == owner:
             raise HTTPException(422, "The creator already manages this project.")
         cursor.execute("""
-            INSERT INTO project_collaborators (card_id, user_id, status)
-            VALUES (%s, %s, 'invited') ON CONFLICT DO NOTHING RETURNING user_id
-        """, (card_id, target))
+            INSERT INTO project_collaborators (card_id, user_id, status, role)
+            VALUES (%s, %s, 'invited', %s) ON CONFLICT DO NOTHING RETURNING user_id
+        """, (card_id, target, action.role))
         if cursor.fetchone() is None:
             raise HTTPException(409, "This person has already been invited or joined.")
         _invitation_notice(cursor, card_id, target, owner, "invitation")
         return {"success": True}
 
 
+@workspace_router.post("/projects/{card_id}/role")
+def change_role(card_id: PositiveInt, action: RoleChange, token: str = Depends(bearer_token)):
+    with _project(token, card_id, owner_only=True) as (cursor, _, _):
+        cursor.execute("""
+            UPDATE project_collaborators m SET role = %s FROM Users u
+            WHERE m.card_id = %s AND m.user_id = u.UserID AND u.Username = %s AND NOT u.Is_Suspended
+            RETURNING m.user_id
+        """, (action.role, card_id, action.username))
+        if cursor.fetchone() is None:
+            raise HTTPException(404, "Active team member not found.")
+        return {"success": True}
+
+
 @workspace_router.post("/projects/{card_id}/respond")
 def respond(card_id: PositiveInt, action: Decision, token: str = Depends(bearer_token)):
-    with _public_project(token, card_id) as (cursor, viewer, project):
+    with _project(token, card_id) as (cursor, account, project):
+        viewer = account[0]
         if action.accept:
             cursor.execute("""
                 UPDATE project_collaborators SET status = 'editor'
@@ -329,15 +432,15 @@ def respond(card_id: PositiveInt, action: Decision, token: str = Depends(bearer_
                 WHERE card_id = %s AND user_id = %s AND status = 'invited' RETURNING user_id
             """, (card_id, viewer))
         if cursor.fetchone() is None:
-            raise HTTPException(404, "Invitation not found.")
+            raise HTTPException(404, "Project not found." if project.team_only else "Invitation not found.")
         _dismiss_invitation(cursor, card_id, viewer)
-        _invitation_notice(cursor, card_id, project[0], viewer, "accepted" if action.accept else "declined")
+        _invitation_notice(cursor, card_id, project.creator, viewer, "accepted" if action.accept else "declined")
         return {"success": True}
 
 
 @workspace_router.post("/projects/{card_id}/remove")
 def remove_member(card_id: PositiveInt, action: Member, token: str = Depends(bearer_token)):
-    with _public_project(token, card_id, owner_only=True) as (cursor, _, _):
+    with _project(token, card_id, owner_only=True) as (cursor, _, _):
         cursor.execute("""
             DELETE FROM project_collaborators m USING Users u
             WHERE m.card_id = %s AND m.user_id = u.UserID AND u.Username = %s RETURNING m.user_id
@@ -349,18 +452,40 @@ def remove_member(card_id: PositiveInt, action: Member, token: str = Depends(bea
         return {"success": True}
 
 
+@workspace_router.post("/projects/{card_id}/leave")
+def leave(card_id: PositiveInt, action: Action, token: str = Depends(bearer_token)):
+    with _project(token, card_id) as (cursor, account, _):
+        cursor.execute("""
+            DELETE FROM project_collaborators
+            WHERE card_id = %s AND user_id = %s AND status = 'editor' RETURNING user_id
+        """, (card_id, account[0]))
+        if cursor.fetchone() is None:
+            raise HTTPException(404, "Project not found.")
+        return {"success": True}
+
+
+@contextmanager
+def _editor(token, card_id, version, *, details=False):
+    with _project(token, card_id) as (cursor, account, project):
+        cursor.execute("""
+            SELECT role FROM project_collaborators
+            WHERE card_id = %s AND user_id = %s AND status = 'editor'
+        """, (card_id, account[0]))
+        membership = cursor.fetchone()
+        if not membership and project.team_only and account[0] != project.creator and not account[2]:
+            raise HTTPException(404, "Project not found.")
+        permitted = ("project_editor",) if details else ("editor", "project_editor")
+        if not membership or membership[0] not in permitted:
+            raise HTTPException(403, "Your current role does not allow this edit.")
+        if version != project.updated_at:
+            raise HTTPException(409, "Project details changed. Reload the project before saving.")
+        yield cursor, project
+
+
 @workspace_router.put("/projects/{card_id}/research")
 def edit_research(card_id: PositiveInt, change: ResearchChange, token: str = Depends(bearer_token)):
-    with _public_project(token, card_id) as (cursor, viewer, project):
-        cursor.execute("""
-            SELECT 1 FROM project_collaborators
-            WHERE card_id = %s AND user_id = %s AND status = 'editor'
-        """, (card_id, viewer))
-        if cursor.fetchone() is None:
-            raise HTTPException(403, "Accept a current invitation before editing research details.")
-        _, saved, updated, _ = project
-        if change.updated_at != updated:
-            raise HTTPException(409, "Research details changed. Reload the project before saving.")
+    with _editor(token, card_id, change.updated_at) as (cursor, project):
+        saved, updated = project.research, project.updated_at
         research = merge_research(json.dumps(change.research), saved)
         if research != saved:
             cursor.execute("""
@@ -369,3 +494,21 @@ def edit_research(card_id: PositiveInt, change: ResearchChange, token: str = Dep
             """, (json.dumps(research), card_id))
             updated = cursor.fetchone()[0]
         return {"research": research, "updated_at": updated}
+
+
+@workspace_router.put("/projects/{card_id}/details")
+def edit_details(card_id: PositiveInt, change: DetailsChange, token: str = Depends(bearer_token)):
+    with _editor(token, card_id, change.updated_at, details=True) as (cursor, project):
+        details = change.dict(exclude={"updated_at"})
+        updated = project.updated_at
+        if details != project.details:
+            # Never reuse the owner upload route. Scope this statement to the
+            # same fields accepted by DetailsChange, even for administrators.
+            cursor.execute("""
+                UPDATE Cards SET Title = %s, Name = %s, ContactEmail = %s, Organization = %s,
+                    Funding = %s, Description = %s, updated_at = statement_timestamp()
+                WHERE CardID = %s RETURNING updated_at
+            """, (change.title, change.name, change.contact_email, change.org, change.funding,
+                  change.description, card_id))
+            updated = cursor.fetchone()[0]
+        return {"details": details, "updated_at": updated}

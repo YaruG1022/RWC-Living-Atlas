@@ -46,7 +46,7 @@ export function projectMetadata(card) {
     const { title, name, org, category, tags, funding, date, updated_at, research, description } = card;
     return {
         url: projectUrl(card.cardID), title, author: name, organization: org, category, tags, funding,
-        visibility: card.is_public === false ? 'Private' : 'Public',
+        visibility: card.team_only ? 'Team only' : card.is_public === false ? 'Private' : 'Public',
         published: date, updated_at, description: htmlToPlainText(description || ''),
         research: normalizeResearch(research),
     };

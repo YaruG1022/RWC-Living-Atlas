@@ -55,7 +55,7 @@ function ProjectActions({ project, onLocate, isLoggedIn, onResearchSaved }) {
             {onLocate && <button type="button" onClick={onLocate}>
                 <FontAwesomeIcon icon={faLocationDot} />View on map
             </button>}
-            {isLoggedIn && project.is_public !== false && <ProjectCommunity key={project.cardID}
+            {isLoggedIn && (project.is_public !== false || project.team_only) && <ProjectCommunity key={project.cardID}
                 project={project} panel={panel} setPanel={setPanel} onResearchSaved={onResearchSaved} />}
         </div>
         {(panel === 'cite' || panel === 'link') && <div className="project-citation">
@@ -82,7 +82,9 @@ export function ProjectHeading({ project, onLocate, isLoggedIn, onResearchSaved 
     const period = formatResearchPeriod(research);
     return <div className="project-heading">
         <div className="project-heading-meta">
-            {project.is_public === false && <span title="The creator and administrators can open this project">
+            {project.team_only ? <span title="The creator, accepted team members and administrators can open this project">
+                <FontAwesomeIcon icon={faUsers} /> Team only
+            </span> : project.is_public === false && <span title="The creator and administrators can open this project">
                 <FontAwesomeIcon icon={faLock} /> Private · {project.can_edit === false ? 'Read only' : 'Creator and administrators'}
             </span>}
             {present(project.category) && <span>{project.category}</span>}
@@ -158,7 +160,8 @@ export function ProjectDates({ project }) {
     const posted = dateLabel(project.date);
     const updated = dateLabel(project.updated_at);
     return <footer className="project-dates">
-        <span>{project.is_public === false ? 'Private · Only the creator and administrators can open this link' : 'Public project'}</span>
+        <span>{project.team_only ? 'Team only · The creator, accepted members and administrators can open this link'
+            : project.is_public === false ? 'Private · Only the creator and administrators can open this link' : 'Public project'}</span>
         {posted && <span>Posted {posted}</span>}
         {updated && <span>Last updated {updated}</span>}
     </footer>;

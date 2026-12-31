@@ -54,7 +54,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Sign in and choose Add Project to start a project. If you saved a draft in this tab, choose Resume draft to keep working or Start over to discard it."
+          "text": "Sign in and choose Add Project to start a project. Open My Workspace → Drafts to continue a saved project. If you have unsaved changes in this tab, choose Resume draft to keep working or Start over to discard them."
         }
       ]
     },

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 class GalleryContractTests(unittest.TestCase):
-    saved = (101, 1, 'fixture', True, {'start_year': 2001, 'team': 'River team'})
+    saved = (101, 1, 'fixture', True, False, {'title': 'Gallery contract'}, {'start_year': 2001, 'team': 'River team'})
 
     @classmethod
     def setUpClass(cls):
@@ -78,6 +78,21 @@ class GalleryContractTests(unittest.TestCase):
         values.update(overrides)
         with contextlib.redirect_stdout(io.StringIO()):
             return asyncio.run(self.cards.upload_form(**values))
+
+    def test_protect_collaborator_edits_and_incompatible_visibility(self):
+        for fields, status in [
+            ({'original_details': '{"title":"Old"}'}, 409),
+            ({'original_details': '[]'}, 422),
+            ({'team_only': True, 'is_public': True}, 422),
+            ({'draft_version': 1}, 422),
+        ]:
+            with self.subTest(fields=fields), self.assertRaises(self.cards.HTTPException) as error:
+                self.form(update=True, **fields)
+            self.assertEqual(error.exception.status_code, status)
+        with patch.dict("os.environ", LOCAL_TEST_MODE="1"):
+            self.form(update=True, original_details=json.dumps(self.saved[-2]), team_only=True)
+        write = next(c.args for c in self.request_cur.execute.call_args_list if 'UPDATE Cards' in c.args[0])
+        self.assertEqual((write[1][-6], write[1][-4]), (True, False))
 
     def test_create_and_update_all_layouts(self):
         layouts = ['multi', 'featured', 'slideshow'] + [f'grid-{i}' for i in range(1, 9)]

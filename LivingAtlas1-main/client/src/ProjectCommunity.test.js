@@ -14,7 +14,11 @@ const url = '/workspace/projects/12';
 const research = { start_year: 2010, end_year: 2020, methodology: 'Field survey' };
 const viewer = { role: 'viewer', following: false, notify_comments: false, members: [], research, updated_at: null };
 const owner = { ...viewer, role: 'owner', owner: true };
-const editor = { ...viewer, role: 'editor', updated_at: '2026-12-16T05:00:00Z' };
+const editor = { ...viewer, role: 'editor', member: true, updated_at: '2026-12-16T05:00:00Z' };
+const teamProject = { ...project, is_public: false, team_only: true, can_edit: false };
+const details = { title: project.title, name: 'Jane Doe', contact_email: 'jane@example.invalid',
+    org: 'Lab', funding: '', description: '<p>Stream data</p>' };
+const projectEditor = { ...editor, role: 'project_editor', details, team_only: true };
 const writeOptions = { skipRetry: true };
 
 beforeAll(() => {
@@ -32,10 +36,10 @@ beforeEach(() => {
     showAppConfirm.mockReset().mockResolvedValue(true);
 });
 
-function mount(state = viewer) {
+function mount(state = viewer, card = project) {
     api.get.mockResolvedValue({ data: state });
     const saved = jest.fn();
-    render(<ProjectHeading project={project} isLoggedIn onResearchSaved={saved} />, { wrapper: MemoryRouter });
+    render(<ProjectHeading project={card} isLoggedIn onResearchSaved={saved} />, { wrapper: MemoryRouter });
     return saved;
 }
 
@@ -78,16 +82,19 @@ test('following includes comments by default, can switch to updates only and can
 });
 
 test('owners invite by username, see current roles, and confirm before withdrawing or removing', async () => {
-    const existing = { username: 'Sam', status: 'editor' };
+    const existing = { username: 'Sam', status: 'editor', role: 'editor' };
     mount({ ...owner, members: [existing] });
     fireEvent.click(await ready('Manage team'));
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
     expect(button('Invite')).toBeDisabled();
     change('Username', '  Morgan  ');
-    api.get.mockResolvedValueOnce({ data: { ...owner, members: [existing, { username: 'Morgan', status: 'invited' }] } });
+    expect(screen.getByRole('combobox', { name: 'Role' })).toHaveValue('viewer');
+    change('Role', 'project_editor');
+    api.get.mockResolvedValueOnce({ data: { ...owner, members: [existing, { username: 'Morgan', status: 'invited', role: 'project_editor' }] } });
     fireEvent.click(button('Invite'));
     const withdraw = await ready('Withdraw invitation for Morgan');
-    expect(api.post).toHaveBeenCalledWith(url + '/invite', { username: 'Morgan' }, writeOptions);
+    expect(api.post).toHaveBeenCalledWith(url + '/invite', { username: 'Morgan', role: 'project_editor' }, writeOptions);
+    expect(screen.getByRole('combobox', { name: 'Role for Morgan' })).toHaveValue('project_editor');
     expect(screen.getByLabelText('Username')).toHaveValue('');
     showAppConfirm.mockResolvedValueOnce(false);
     fireEvent.click(withdraw);
@@ -97,9 +104,93 @@ test('owners invite by username, see current roles, and confirm before withdrawi
     await waitFor(() => expect(screen.queryByText('Morgan')).toBeNull());
     expect(api.post).toHaveBeenLastCalledWith(url + '/remove', { username: 'Morgan' }, writeOptions);
     api.get.mockResolvedValueOnce({ data: owner });
-    fireEvent.click(button('Remove editor Sam'));
+    fireEvent.click(button('Remove member Sam'));
     await waitFor(() => expect(screen.queryByText('Sam')).toBeNull());
     expect(api.post).toHaveBeenLastCalledWith(url + '/remove', { username: 'Sam' }, writeOptions);
+});
+
+test.each(['invited', 'editor'])('a creator can confirm a role change for a %s member of a team-only project', async status => {
+    const member = { username: 'Sam ', status, role: 'viewer' };
+    const teamOwner = { ...owner, team_only: true, members: [member] };
+    mount(teamOwner, { ...teamProject, can_edit: true });
+    fireEvent.click(await ready('Manage team'));
+    const select = screen.getByRole('combobox', { name: 'Role for Sam' });
+    showAppConfirm.mockResolvedValueOnce(false);
+    fireEvent.change(select, { target: { value: 'editor' } });
+    await waitFor(() => expect(showAppConfirm).toHaveBeenCalledTimes(1));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(select).toHaveValue('viewer');
+    api.get.mockResolvedValueOnce({ data: { ...teamOwner, members: [{ ...member, role: 'editor' }] } });
+    fireEvent.change(select, { target: { value: 'editor' } });
+    await waitFor(() => expect(select).toHaveValue('editor'));
+    expect(api.post).toHaveBeenCalledWith(url + '/role', { username: 'Sam ', role: 'editor' }, writeOptions);
+});
+
+test('team viewers have a role label and no public follow or editing controls', async () => {
+    mount({ ...viewer, member: true, team_only: true }, teamProject);
+    expect(await screen.findByText('Viewer')).toBeVisible();
+    expect(screen.getByText('Team only')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Follow|Edit|Manage team/ })).toBeNull();
+});
+
+test('read access alone does not label an administrator as a team member', async () => {
+    mount({ ...viewer, member: false, team_only: true }, teamProject);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(url, expect.anything()));
+    expect(screen.queryByText('Viewer')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Follow|Edit|Manage team/ })).toBeNull();
+});
+
+test('a visitor is not presented as a member, and an invitation alone confers no editing rights', async () => {
+    mount({ ...viewer, role: 'invited', invitation_role: 'project_editor' });
+    fireEvent.click(await ready('Review invitation'));
+    expect(screen.getByText('Project editor invitation')).toBeVisible();
+    expect(screen.queryByText('Project editor')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Edit|Manage team/ })).toBeNull();
+});
+
+test('a project editor can edit just the basic fields, then use the new revision to edit research', async () => {
+    const saved = mount(projectEditor, teamProject);
+    fireEvent.click(await ready('Edit project details'));
+    expect(screen.getByRole('dialog', { name: 'Edit project details' })).toBeVisible();
+    expect(screen.queryByLabelText(/visibility|creator|tags/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Manage team|Follow/ })).toBeNull();
+    expect(button('Save project details')).toBeDisabled();
+    change('Title', '  ');
+    fireEvent.click(button('Save project details'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/title/);
+    expect(api.put).not.toHaveBeenCalled();
+    change('Title', 'Cold streams');
+    change('Organization', '');
+    const result = { details: { ...details, title: 'Cold streams', org: '' }, updated_at: '2026-12-16T06:00:00Z' };
+    api.put.mockResolvedValueOnce({ data: result });
+    fireEvent.click(button('Save project details'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.put).toHaveBeenCalledWith(url + '/details', {
+        ...result.details, updated_at: editor.updated_at,
+    }, writeOptions);
+    expect(saved).toHaveBeenCalledWith(result);
+    fireEvent.click(button('Edit research'));
+    change('Methodology', 'Revised');
+    fireEvent.click(button('Save research'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.put).toHaveBeenLastCalledWith(url + '/research',
+        expect.objectContaining({ updated_at: result.updated_at }), writeOptions);
+});
+
+test('a downgraded project editor keeps unsaved changes visible without gaining a retry', async () => {
+    mount(projectEditor, teamProject);
+    fireEvent.click(await ready('Edit project details'));
+    change('Funding', 'Unsaved');
+    api.put.mockRejectedValueOnce({ response: { status: 409 } });
+    fireEvent.click(button('Save project details'));
+    api.get.mockResolvedValue({ data: editor });
+    fireEvent.click(await ready('Reload latest'));
+    expect(await screen.findByText(/no longer edit/)).toBeVisible();
+    expect(screen.getByLabelText('Funding')).toHaveValue('Unsaved');
+    expect(screen.queryByRole('button', { name: 'Save project details' })).toBeNull();
+    fireEvent.click(button('Close'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit project details' })).toBeNull());
+    expect(button('Edit research')).toBeVisible();
 });
 
 test('rejected invitation retains the username and makes no role change', async () => {
@@ -130,6 +221,7 @@ test('accepted editors only submit validated research plus the revision and can 
     expect(screen.getByRole('dialog', { name: 'Edit research' })).toBeVisible();
     expect(screen.queryByLabelText(/visibility/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Manage team' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit project details' })).toBeNull();
     change('End year', '2008');
     fireEvent.click(button('Save research'));
     expect(screen.getByLabelText('End year')).toHaveFocus();

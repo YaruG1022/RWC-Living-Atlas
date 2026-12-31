@@ -18,13 +18,13 @@ const ONBOARDING_STEPS = [
     {
         selector: '#project-visibility',
         title: 'Who can see this project?',
-        description: 'Public shares your project, contact email, files and locations with everyone. Private limits viewing to you and administrators. Check your choice beside Submit.',
+        description: 'Public shares locations and files with everyone. Team only includes you, administrators and accepted members. Choose Private for just you and administrators.',
         placement: 'left',
     },
     {
         selector: '.project-draft-notice',
         title: 'Save a draft',
-        description: 'Choose Save draft. Return through My Workspace or Add Project in this tab and choose Resume draft. Reselect files and images. Closing the tab, switching accounts or signing out clears your draft.',
+        description: 'Choose Save draft to keep this project in your account. On any device, open My Workspace → Drafts and select Continue. Reselect files and images. Unsaved edits stay in this tab.',
         placement: 'left',
     },
     {
@@ -60,7 +60,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="create-card-submit-actions"]',
         title: 'Submit and Cancel',
-        description: 'Submit takes you to the first field that needs attention. Cancel lets you discard the draft. Once the project exists, use Retry remaining images to finish failed uploads.',
+        description: 'Submit takes you to the first field that needs attention. Cancel discards local edits and keeps any version saved to your account. Once the project exists, use Retry remaining images to finish failed uploads.',
         placement: 'left',
     },
 ];

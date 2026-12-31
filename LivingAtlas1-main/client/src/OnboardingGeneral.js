@@ -66,7 +66,7 @@ const STEP_DEFINITIONS = [
     {
         selector: '[data-onboarding-target="workspace-link"]',
         title: 'My Workspace',
-        description: 'Use the folder to find your projects, favorites, saved searches and recently viewed studies. Open Invitations to review requests to edit research details.',
+        description: 'Open Drafts to continue saved work on any device. Review the roles in Invitations, then find accepted projects under Collaborations.',
         placement: 'bottom',
     },
     {
@@ -78,7 +78,7 @@ const STEP_DEFINITIONS = [
     {
         selector: '[data-onboarding-target="navbar-auth-link"].profile-button',
         title: 'Account Area',
-        description: 'Use Profile to update your details and set up email two-factor authentication. On smaller screens, this menu also contains Updates and User Manual. Switching accounts or signing out clears this tab’s draft.',
+        description: 'Use Profile to update your details and set up email two-factor authentication. On smaller screens, this menu also contains Updates and User Manual. Save draft before switching accounts or signing out. Unsaved changes in this tab will be cleared.',
         placement: 'bottom',
     },
     {

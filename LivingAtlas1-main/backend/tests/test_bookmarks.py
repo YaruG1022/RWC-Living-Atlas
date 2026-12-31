@@ -110,7 +110,9 @@ class BookmarkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json(), {"bookmarkedCards": [{"cardID": 42}, {"cardID": 91}]})
         self.assertIn("no-store", response.headers["cache-control"])
         sql, params = self.cursor.execute.call_args.args
-        self.assertIn("f.UserID = %(viewer_id)s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s)", sql)
+        self.assertIn("f.UserID = %(viewer_id)s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s", sql)
+        self.assertIn("OR (c.team_only AND", sql)
+        self.assertIn("pc.user_id = %(viewer_id)s", sql)
         self.assertEqual(params, {"viewer_id": 17, "viewer_admin": False})
 
     async def test_pool_exhaustion_and_database_errors_hide_internal_details(self):

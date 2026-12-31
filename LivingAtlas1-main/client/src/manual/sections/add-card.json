@@ -147,7 +147,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Check Visibility before adding sensitive locations or files. A new project starts as Public. Anyone can see its contact email, sites, images, attachments, comments and linked layers. Choose Private to limit viewing to yourself and Atlas administrators. Select the visibility summary beside Submit to change it. External websites and files you share elsewhere keep their own access rules."
+          "text": "Check Visibility before adding sensitive locations or files. A new project starts as Public. Anyone can see its contact email, sites, images, attachments, comments and linked layers. Choose Team only to include accepted team members, yourself and Atlas administrators. After creating the project, open Manage team to invite members. Choose Private to limit viewing to yourself and administrators. Select the visibility summary beside Submit to change it. External websites and files you share elsewhere keep their own access rules."
         }
       ]
     },
@@ -168,7 +168,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The form saves one new project draft in this tab. Select Save draft to leave. Choose Resume draft in My Workspace or reopen Add Project. When the form opens, choose Resume draft to continue. If you start from the map, Resume with new location replaces the saved location. Creating the project clears the draft, even if some images still need to upload. Closing the tab, switching accounts, signing out or losing your sign-in also clears it."
+          "text": "Choose Save draft to save a new project to your account. Open My Workspace → Drafts and select Continue on any device. You can keep multiple drafts. Only you can open them. If someone has saved a newer version on another device, select Save a copy to keep your edits separately. Creating the project removes that draft, even if some images still need to upload."
         }
       ]
     },
@@ -178,7 +178,7 @@
       "content": [
         {
           "type": "text",
-          "text": "A draft keeps text, research details, point and polygon locations, and layer selections. When you resume, reselect files and images, place image overlays again and recreate file links in the description. If the form reports Draft not saved, keep it open and check browser storage. To discard your work, choose Cancel or Start over, then confirm Discard draft."
+          "text": "A draft keeps text, research details, point and polygon locations, and layer selections. When you resume, reselect files and images, place image overlays again and recreate file links in the description. Edits also autosave in this tab until you close it, sign out or switch accounts. Save draft before leaving to keep changes across devices. Cancel discards local changes to a saved draft. To remove the saved version, use Delete in Drafts and confirm Delete draft."
         }
       ]
     },
@@ -719,7 +719,7 @@
       "content": [
         {
           "type": "text",
-          "text": "If private storage is unavailable before creation, keep Private selected, save your draft and contact the Atlas team. If the project was created but photos failed, keep the form open and choose Retry remaining images. Completed uploads are kept. If you already closed the form, open the existing project and choose Edit to add missing images."
+          "text": "If private storage is unavailable before creation, keep Private or Team only selected, save your draft and contact the Atlas team. If the project was created but photos failed, keep the form open and choose Retry remaining images. Completed uploads are kept. If you already closed the form, open the existing project and choose Edit to add missing images."
         }
       ]
     },

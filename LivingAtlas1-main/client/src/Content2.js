@@ -27,6 +27,7 @@ function Content2(props) {
     const isOnLeft = cardPanelSide === 'left';
     const bothOnLeft = isOnLeft && !props.isCollapsed && props.isUploadPanelOpen;
     const [isModalOpen, setIsModalOpen] = useState(props.workspaceEntry?.action === 'create');
+    const [draftId, setDraftId] = useState(props.workspaceEntry?.action === 'create' ? props.workspaceEntry?.draftId : null);
     const [pendingPolygonData, setPendingPolygonData] = useState(null);
     const [pendingImageOverlayData, setPendingImageOverlayData] = useState(null);
     const [pendingPointToolSignal, setPendingPointToolSignal] = useState(null);
@@ -79,6 +80,7 @@ function Content2(props) {
     const openModal = () => setIsModalOpen(true);
     const closeModal = () => {
         setIsModalOpen(false);
+        setDraftId(null);
         setPendingPolygonData(null);
         setPendingImageOverlayData(null);
         setPendingPointToolSignal(null);
@@ -536,6 +538,7 @@ function Content2(props) {
             <FormModal 
                 username={resolvedUsername} 
                 email={viewerEmail}
+                draftId={draftId}
                 isOpen={isModalOpen} 
                 onRequestClose={closeModal}
                 onPointLocationSelected={openModal}
@@ -724,7 +727,7 @@ function Content2(props) {
                         {prioritizedDisplayedCards.map((card, index) => {
                                 const cardKey = `card-${card.cardID}`;
                                 if (isListView) {
-                                    const summary = [card.is_public === false && 'Private', formatResearchPeriod(card.research),
+                                    const summary = [card.team_only ? 'Team only' : card.is_public === false && 'Private', formatResearchPeriod(card.research),
                                         card.research?.status, card.org]
                                         .filter(value => value && !/^(none|n\/a)$/i.test(value)).join(' · ');
                                     return (

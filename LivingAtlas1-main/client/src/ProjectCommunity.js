@@ -1,33 +1,69 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Prompt } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBell, faCheck, faFlask, faUserGroup, faUserPlus } from '@fortawesome/free-solid-svg-icons';
+import { faBell, faCheck, faFlask, faPenToSquare, faUserGroup, faUserPlus } from '@fortawesome/free-solid-svg-icons';
 import api from './api';
 import { showAppConfirm } from './appDialogs';
 import ResearchFields from './ResearchFields';
+import RichTextEditor from './RichTextEditor';
+import { teamRoles, projectDetails } from './teamRoles';
 import { normalizeResearch, researchDraft, validateResearch } from './projectResearch';
 import './ProjectCommunity.css';
 
 const changed = () => window.dispatchEvent(new Event('atlas:workspace-changed'));
 const unavailable = err => [401, 403, 404].includes(err.response?.status);
 
-function ResearchEditor({ path, project, state, onSaved, onClose, onRefresh }) {
+const canEdit = ({ member, role }, section) => member &&
+    (role === 'project_editor' || (role === 'editor' && section === 'research'));
+const projectFields = [
+    ['title', 'Title', true],
+    ['name', 'Author name', true],
+    ['contact_email', 'Contact email', true],
+    ['org', 'Organization'],
+    ['funding', 'Funding'],
+];
+
+function ProjectFields({ draft, setDraft, saving }) {
+    const description = useId();
+    return <div className="community-fields">
+        {projectFields.map(([key, label, required]) => (
+            <label key={key}>
+                {label}
+                <input type={key === 'contact_email' ? 'email' : 'text'} value={draft[key]}
+                    required={required} maxLength={255} disabled={saving}
+                    onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
+            </label>
+        ))}
+        <div>
+            <div id={description}>Description</div>
+            <RichTextEditor value={draft.description} labelledBy={description}
+                onChange={html => setDraft(prev => ({ ...prev, description: html }))} />
+        </div>
+    </div>;
+}
+
+function TeamEditor({ section, path, project, state, onSaved, onClose, onRefresh }) {
+    const details = section === 'details';
+    const label = details ? 'project details' : 'research';
+    const discard = `Discard your unsaved ${details ? 'project' : 'research'} changes?`;
+    const initialDraft = data => details ? projectDetails(data.details) : researchDraft(data.research);
     const dialog = useRef(null);
     const fields = useRef(null);
     const heading = useId();
-    const [draft, setDraft] = useState(() => researchDraft(state.research));
+    const [draft, setDraft] = useState(() => initialDraft(state));
     const [saving, setSaving] = useState(false);
     const [conflict, setConflict] = useState(false);
     const [accessLost, setAccessLost] = useState(false);
     const [error, setError] = useState('');
-    const dirty = JSON.stringify(normalizeResearch(draft)) !== JSON.stringify(normalizeResearch(state.research));
+    const dirty = details ? JSON.stringify(draft) !== JSON.stringify(projectDetails(state.details))
+        : JSON.stringify(normalizeResearch(draft)) !== JSON.stringify(normalizeResearch(state.research));
 
     useEffect(() => {
         const element = dialog.current;
-        element.querySelector('details').open = true;
+        if (!details) element.querySelector('details').open = true;
         element.showModal();
         return () => element.close();
-    }, []);
+    }, [details]);
 
     useEffect(() => {
         if (!dirty) return;
@@ -40,29 +76,29 @@ function ResearchEditor({ path, project, state, onSaved, onClose, onRefresh }) {
     }, [dirty]);
 
     async function close() {
-        if (saving || (dirty && !await showAppConfirm('Discard your unsaved research changes?'))) return;
+        if (saving || (dirty && !await showAppConfirm(discard))) return;
         dialog.current.close();
         onClose();
         if (accessLost || conflict) onRefresh();
     }
 
     async function reload() {
-        if (!await showAppConfirm('Discard your changes and load the latest research details?')) return;
+        if (!await showAppConfirm(`Discard your changes and load the latest ${label}?`)) return;
         setSaving(true);
         try {
             const { data } = await api.get(path, { skipRetry: true });
-            if (data.role !== 'editor') {
+            if (!canEdit(data, section)) {
                 setAccessLost(true);
                 setError('You can no longer edit this project.');
                 return;
             }
-            setDraft(researchDraft(data.research));
+            setDraft(initialDraft(data));
             onRefresh(data);
             setConflict(false);
             setError('');
         } catch (err) {
             setAccessLost(unavailable(err));
-            setError(unavailable(err) ? 'You can no longer edit this project.' : 'Could not reload the research details.');
+            setError(unavailable(err) ? 'You can no longer edit this project.' : `Could not reload the ${label}.`);
         } finally {
             setSaving(false);
         }
@@ -71,20 +107,28 @@ function ResearchEditor({ path, project, state, onSaved, onClose, onRefresh }) {
     async function save(event) {
         event.preventDefault();
         if (saving || conflict || accessLost || !dirty) return;
-        if (validateResearch(draft)) {
+        if (!details && validateResearch(draft)) {
             fields.current.focusError();
+            return;
+        }
+        if (details && (!draft.title.trim() || !draft.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.contact_email.trim()))) {
+            setError('Enter a title, author name and valid contact email.');
+            return;
+        }
+        if (details && Array.from(draft.description).length > 2000) {
+            setError('Shorten the description to 2,000 characters, including formatting.');
             return;
         }
         setSaving(true);
         setError('');
         try {
-            const { data } = await api.put(path + '/research', {
-                research: normalizeResearch(draft, { includeEmpty: true }),
+            const { data } = await api.put(path + '/' + section, {
+                ...(details ? draft : { research: normalizeResearch(draft, { includeEmpty: true }) }),
                 updated_at: state.updated_at,
             }, { skipRetry: true });
             changed();
             dialog.current?.close();
-            onSaved({ research: data.research, updated_at: data.updated_at });
+            onSaved({ [section]: data[section], updated_at: data.updated_at });
         } catch (err) {
             const stale = err.response?.status === 409;
             setConflict(stale);
@@ -99,12 +143,13 @@ function ResearchEditor({ path, project, state, onSaved, onClose, onRefresh }) {
     return <dialog ref={dialog} className="project-research-editor" aria-labelledby={heading}
         onKeyDown={event => event.stopPropagation()}
         onCancel={event => { event.preventDefault(); close(); }}>
-        <Prompt when={dirty || saving} message={() => saving ? false : 'Discard your unsaved research changes?'} />
+        <Prompt when={dirty || saving} message={() => saving ? false : discard} />
         <form onSubmit={save}>
-            <h3 id={heading}>Edit research</h3>
+            <h3 id={heading}>Edit {label}</h3>
             <div>{project.title}</div>
-            <div className="project-research-scroll">
-                <ResearchFields ref={fields} value={draft} onChange={setDraft} disabled={saving} />
+            <div className="project-research-scroll" inert={saving ? '' : undefined}>
+                {details ? <ProjectFields draft={draft} setDraft={setDraft} saving={saving} />
+                    : <ResearchFields ref={fields} value={draft} onChange={setDraft} disabled={saving} />}
             </div>
             {error && <div role="alert">{error}</div>}
             <div className="project-actions-row">
@@ -112,48 +157,73 @@ function ResearchEditor({ path, project, state, onSaved, onClose, onRefresh }) {
                 {conflict && !accessLost && <button type="button" className="community-primary" disabled={saving}
                     onClick={reload}>Reload latest</button>}
                 {!conflict && !accessLost && <button type="submit" className="community-primary" disabled={!dirty || saving}>
-                    {saving ? 'Saving…' : 'Save research'}
+                    {saving ? 'Saving…' : 'Save ' + label}
                 </button>}
             </div>
         </form>
     </dialog>;
 }
 
+function RoleSelect({ label, value, disabled, onChange }) {
+    return <select aria-label={label} value={value} disabled={disabled}
+        onChange={event => onChange(event.target.value)}>
+        {Object.entries(teamRoles).map(([id, role]) => <option value={id} key={id}>{role.name}</option>)}
+    </select>;
+}
+
 function Team({ members, busy, write }) {
     const [username, setUsername] = useState('');
+    const [role, setRole] = useState('viewer');
     const inputId = useId();
     async function invite(event) {
         event.preventDefault();
         if (!username.trim() || busy) return;
-        if (await write('invite', { username: username.trim() })) setUsername('');
+        if (await write('invite', { username: username.trim(), role })) {
+            setUsername('');
+            setRole('viewer');
+        }
+    }
+    async function changeRole(member, next) {
+        const { name, summary } = teamRoles[next];
+        const confirmed = await showAppConfirm(`Give ${member.username} the ${name} role? ${summary}`,
+            { title: 'Change team role?', confirmLabel: 'Change role' });
+        if (confirmed) await write('role', { username: member.username, role: next });
     }
     async function remove(member) {
         const pending = member.status === 'invited';
         const confirmed = await showAppConfirm(pending
             ? `Withdraw the invitation for ${member.username}?`
-            : `Remove ${member.username} as a research editor?`, {
-            title: pending ? 'Withdraw invitation?' : 'Remove editor?',
+            : `Remove ${member.username} from the project team?`, {
+            title: pending ? 'Withdraw invitation?' : 'Remove member?',
             confirmLabel: pending ? 'Withdraw' : 'Remove',
         });
         if (confirmed) await write('remove', { username: member.username });
     }
     return <>
-        <h3>Research editors</h3>
-        <div>Invite a member to edit research details only. Making the project private ends access and cancels invitations.</div>
+        <h3>Project team</h3>
+        <div>Invite an Atlas member by username. They can accept in My Workspace → Invitations.</div>
         <form className="community-invite" onSubmit={invite}>
-            <label htmlFor={inputId}>Username</label>
-            <input id={inputId} type="text" placeholder="Atlas username" autoComplete="off" maxLength={255}
-                value={username} disabled={busy} onChange={e => setUsername(e.target.value)} />
+            <label htmlFor={inputId}>Username
+                <input id={inputId} type="text" placeholder="Atlas username" autoComplete="off" maxLength={255}
+                    value={username} disabled={busy} onChange={e => setUsername(e.target.value)} />
+            </label>
+            <label>Role<RoleSelect label="Role" value={role} disabled={busy} onChange={setRole} /></label>
             <button type="submit" className="community-primary" disabled={busy || !username.trim()}>Invite</button>
         </form>
+        <div className="community-role-help" aria-live="polite">
+            <strong>{teamRoles[role].name}</strong> · {teamRoles[role].summary}
+        </div>
+        <div>Only the creator can manage the team. Making a project private ends team access and cancels invitations.</div>
         {!!members.length && <ul aria-label="Project team">
             {members.map(member => {
                 const invited = member.status === 'invited';
                 const action = invited ? 'Withdraw' : 'Remove';
                 return <li key={member.username}>
-                    <span><strong>{member.username}</strong> · {invited ? 'Invited' : 'Editor'}</span>
+                    <span><strong>{member.username}</strong> · {invited ? 'Invited' : 'Member'}</span>
+                    <RoleSelect label={'Role for ' + member.username} value={member.role || 'editor'}
+                        disabled={busy} onChange={next => changeRole(member, next)} />
                     <button type="button" disabled={busy} onClick={() => remove(member)}
-                        aria-label={action + (invited ? ' invitation for ' : ' editor ') + member.username}>{action}</button>
+                        aria-label={action + (invited ? ' invitation for ' : ' member ') + member.username}>{action}</button>
                 </li>;
             })}
         </ul>}
@@ -211,7 +281,11 @@ export default function ProjectCommunity({ project, panel, setPanel, onResearchS
             } else {
                 if (action === 'respond') {
                     setPanel('');
-                    setNotice(body.accept ? 'Invitation accepted. Choose Edit research to get started.' : 'Invitation declined.');
+                    setNotice(body.accept ? 'Invitation accepted. Find this project in My Workspace → Collaborations.' : 'Invitation declined.');
+                } else if (action === 'role') {
+                    setNotice(`Updated the role for ${body.username}.`);
+                } else if (action === 'invite') {
+                    setNotice(`Invited ${body.username} as a ${teamRoles[body.role].name}.`);
                 }
                 setRevision(value => value + 1);
             }
@@ -240,21 +314,23 @@ export default function ProjectCommunity({ project, panel, setPanel, onResearchS
     if (!state?.role) return feedback || null;
 
     const owner = state.role === 'owner';
-    const editor = state.role === 'editor';
+    const editor = canEdit(state, 'research');
+    const publicProject = !project.team_only && !state.team_only && project.is_public !== false;
     const invited = state.role === 'invited';
+    const invitationRole = teamRoles[state.invitation_role] || teamRoles.editor;
     const follow = (following, comments) => write('follow', { following, notify_comments: comments });
     const controls = {
         team: owner && <Team members={state.members || []} busy={busy} write={write} />,
         invitation: invited && <>
-            <h3>Research editor invitation</h3>
-            <div>{project.username} invited you to edit the research details of this public project.</div>
+            <h3>{invitationRole.name} invitation</h3>
+            <div>{project.username} invited you to join this project. {invitationRole.summary}</div>
             <div className="project-actions-row">
                 <button type="button" className="community-primary" disabled={busy}
                     onClick={() => write('respond', { accept: true })}>Accept</button>
                 <button type="button" disabled={busy} onClick={() => write('respond', { accept: false })}>Decline</button>
             </div>
         </>,
-        following: !owner && state.following && <>
+        following: publicProject && !owner && state.following && <>
             <h3>Project notifications</h3>
             <div>Project updates appear in My Workspace.</div>
             <div className="project-actions-row">
@@ -270,29 +346,35 @@ export default function ProjectCommunity({ project, panel, setPanel, onResearchS
         {owner ? <button type="button" data-onboarding-target="project-community" aria-expanded={panel === 'team'}
             onClick={() => toggle('team')} disabled={busy}>
             <FontAwesomeIcon icon={faUserGroup} /> Manage team
-        </button> : <button type="button" data-onboarding-target="project-community" disabled={busy}
+        </button> : publicProject && <button type="button" data-onboarding-target="project-community" disabled={busy}
             aria-expanded={panel === 'following'} className={state.following ? 'community-following' : undefined}
             onClick={() => state.following ? toggle('following') : follow(true, true)}>
             <FontAwesomeIcon icon={state.following ? faCheck : faBell} /> {state.following ? 'Following' : 'Follow'}
         </button>}
         {invited && <button type="button" disabled={busy} aria-expanded={panel === 'invitation'}
             onClick={() => toggle('invitation')}><FontAwesomeIcon icon={faUserPlus} /> Review invitation</button>}
-        {editor && <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => setEditing(true)}>
+        {state.member && teamRoles[state.role] && <span className="community-role" title={teamRoles[state.role].summary}>
+            <FontAwesomeIcon icon={faUserGroup} /> {teamRoles[state.role].name}
+        </span>}
+        {canEdit(state, 'details') && <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => setEditing('details')}>
+            <FontAwesomeIcon icon={faPenToSquare} /> Edit project details
+        </button>}
+        {editor && <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => setEditing('research')}>
             <FontAwesomeIcon icon={faFlask} /> Edit research
         </button>}
         {controls && <section className="project-community-panel">{controls}</section>}
         {feedback}
-        {editor && editing && <ResearchEditor project={project} state={state} path={path}
+        {editing && canEdit(state, editing) && <TeamEditor section={editing} project={project} state={state} path={path}
             onClose={() => setEditing(false)} onRefresh={data => {
                 if (data) {
                     setState(data);
-                    onResearchSaved?.({ research: data.research, updated_at: data.updated_at });
+                    onResearchSaved?.({ research: data.research, details: data.details, updated_at: data.updated_at });
                 } else setRevision(value => value + 1);
             }}
             onSaved={result => {
                 setEditing(false);
                 setState({ ...state, ...result });
-                setNotice('Research details saved.');
+                setNotice(editing === 'details' ? 'Project details saved.' : 'Research details saved.');
                 onResearchSaved?.(result);
             }} />}
     </>;

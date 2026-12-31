@@ -87,6 +87,57 @@ test.each([false,true])('no confirmation without edits (edit mode: %s)',async ed
     expect(showAppConfirm).not.toHaveBeenCalled();
 });
 
+test.each([
+    ['team', 'false', 'true'],
+    ['false', 'false', 'false'],
+    ['true', 'true', 'false'],
+])('saving visibility %s preserves the original project details for conflict detection', async (value, isPublic, teamOnly) => {
+    card.team_only = value !== 'team';
+    card.is_public = !card.team_only;
+    card.description = '<p>Early results</p>';
+    await open();
+    const visibility = screen.getByRole('combobox', { name: 'Visibility' });
+    expect(visibility).toHaveValue(card.team_only ? 'team' : 'true');
+    fireEvent.change(visibility, { target: { value } });
+    expect(Boolean(screen.queryByText(/Existing team members/))).toBe(value === 'team');
+    expect(Boolean(screen.queryByText(/removes all followers/))).toBe(value === 'false');
+    expect(Boolean(screen.queryByText(/including locations, files and existing comments/))).toBe(value === 'true');
+    fireEvent.change(screen.getByDisplayValue(card.org), { target: { value: 'New lab' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Edit project in Learn More modal' });
+    const body = api.post.mock.calls[0][1];
+    expect(body.get('team_only')).toBe(teamOnly);
+    expect(body.get('is_public')).toBe(isPublic);
+    expect(body.get('org')).toBe('New lab');
+    expect(JSON.parse(body.get('original_details'))).toEqual({
+        title: card.title, name: card.name, contact_email: card.email, org: card.org,
+        funding: card.funding, description: card.description,
+    });
+});
+
+test('an unsaved change from team only to private prompts even though both are non-public', async () => {
+    card.team_only = true;
+    card.is_public = false;
+    await open();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Visibility' }), { target: { value: 'false' } });
+    close('button');
+    expect(showAppConfirm).toHaveBeenCalledTimes(1);
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+test.each([true, false])('team-only discussion uses the server comment permission (%s)', async canPost => {
+    card.is_public = false;
+    card.team_only = true;
+    card.can_edit = false;
+    api.get.mockImplementation(url => Promise.resolve({ data: url === '/cards/101/comments'
+        ? { comments: [], can_post: canPost, can_delete: false, has_more: false, team_only: true } : { data: [] } }));
+    render(<Card formData={card} isLoggedIn forceOpenLearnMoreSignal={101} />, { container: appRoot });
+    fireEvent.click(await screen.findByRole('button', { name: 'Comments' }));
+    await screen.findByText(/No comments/i);
+    expect(Boolean(screen.queryByRole('textbox', { name: 'Add a comment' }))).toBe(canPost);
+    expect(Boolean(screen.queryByText(/read-only for your role/i))).toBe(!canPost);
+});
+
 test('restoring a field to its saved value removes the close warning',async()=>{
     await open();
     const input=screen.getByRole('dialog').querySelector('input[name="funding"]');

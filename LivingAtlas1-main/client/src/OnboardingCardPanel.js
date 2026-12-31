@@ -6,7 +6,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '#content-2',
         title: 'Projects',
-        description: 'Browse public projects as tiles or compact rows. Private projects are visible to the creator and Atlas administrators.',
+        description: 'Browse projects as tiles or rows. Team only includes accepted members, the creator and administrators. Private includes the creator and administrators.',
         placement: 'left',
     },
     {
@@ -18,7 +18,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="card-toolbar"]',
         title: 'Toolbar',
-        description: 'Choose Add to create or resume a draft. Open Filter for advanced search by topic, study area, researcher, years, data availability and more. Choose Apply.',
+        description: 'Choose Add to start a project. Continue saved drafts in My Workspace → Drafts. Open Filter for advanced search by topic, study area, researcher, years, data availability and more. Choose Apply.',
         placement: 'left',
     },
     {

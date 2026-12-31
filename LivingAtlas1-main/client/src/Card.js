@@ -1,6 +1,7 @@
 import { ProjectImage, storagePath, downloadAttachment, openOriginal, useProjectImage } from './projectMedia';
 import { showAppAlert, showAppConfirm } from './appDialogs';
 import { appendDescriptionFileTokens } from './descriptionAttachments';
+import { projectDetails } from './teamRoles';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import { Prompt } from 'react-router-dom';
@@ -107,6 +108,7 @@ function Card(props) {
         ...props.formData,
         files: props.formData?.files || [],      // <-- ensure files array always exists
         filesToUpload: [],                       // <-- temp storage for new uploads
+        team_only: Boolean(props.formData?.team_only),
         is_public: props.formData?.is_public !== false  // default true
     });
     const [loading, setLoading] = useState(false);
@@ -169,6 +171,7 @@ function Card(props) {
                     gallery_image_ids: props.formData?.gallery_image_ids !== undefined ? props.formData.gallery_image_ids : (isSameCard ? prev.gallery_image_ids : undefined),
                     files: props.formData?.files || [],
                     filesToUpload: [],
+                    team_only: Boolean(props.formData?.team_only),
                     is_public: props.formData?.is_public !== false
                 };
             });
@@ -787,8 +790,10 @@ function Card(props) {
         }
     });
     if (formData.research) formDataToSend.set('research', JSON.stringify(normalizeResearch(formData.research, { includeEmpty: true })));
-    const originalStudy = (learnMoreBackup || props.formData)?.research;
+    const originalCard = learnMoreBackup || props.formData;
+    const originalStudy = originalCard?.research;
     if (originalStudy) formDataToSend.set('original_research', JSON.stringify(originalStudy));
+    if (originalCard?.cardID) formDataToSend.set('original_details', JSON.stringify(projectDetails(originalCard)));
     if (tagInput.trim()) formDataToSend.set('tags', appendTags(formData.tags, tagInput));
     if (Array.isArray(formData.gallery_image_ids)) {
         const existingIDs = new Set((formData.images || []).map(galleryImageID));
@@ -1298,7 +1303,8 @@ function Card(props) {
                 const { username, email, title } = formData;
                 const savedIdentity = { original_username: username, original_email: email, original_title: title };
                 setFormData(prev => ({ ...prev, ...savedIdentity }));
-                setLearnMoreBackup(prev => prev && { ...prev, username, email, title, ...savedIdentity,
+                setLearnMoreBackup(prev => prev && { ...prev, username, email, ...projectDetails(formData), ...savedIdentity,
+                    is_public: formData.is_public, team_only: formData.team_only,
                     research: normalizeResearch(formData.research) });
                 try {
                     await applyPendingImageDeletes();
@@ -1343,7 +1349,7 @@ function Card(props) {
         // Compare tracked formData fields
         const trackedFields = [
             'title', 'description', 'tags', 'category', 'username', 'name', 'contact_email',
-            'funding', 'org', 'is_public', 'research',
+            'funding', 'org', 'is_public', 'team_only', 'research',
             'latitude', 'longitude', 'location_type',
             'polygon_vertices', 'polygon_fill_color', 'polygon_line_style', 'polygon_fill_opacity',
             'website_link', 'thumbnail_link', 'files', 'gallery_layout', 'gallery_image_ids',
@@ -1421,6 +1427,32 @@ function Card(props) {
             ...prev,
             [name]: value,
         }));
+    };
+
+    const renderVisibility = className => {
+        const original = learnMoreBackup || props.formData;
+        return <>
+            <select name="is_public" aria-label="Visibility" className={className}
+                value={formData.team_only ? 'team' : formData.is_public !== false ? 'true' : 'false'}
+                onChange={event => {
+                    const value = event.target.value;
+                    setFormData(prev => ({ ...prev, is_public: value === 'true', team_only: value === 'team' }));
+                }}>
+                <option value="true">Public (visible to everyone)</option>
+                <option value="team">Team only</option>
+                <option value="false">Private (creator and administrators)</option>
+            </select>
+            {formData.is_public && original?.is_public === false && <p role="status">
+                Saving makes this project public, including locations, files and existing comments.
+            </p>}
+            {formData.team_only && <p role="status">
+                Only you, accepted members and administrators can view this project.{' '}
+                {original?.is_public !== false && 'Saving ends public access and removes followers. Existing team members and invitations stay active. '}
+                Use Manage team after saving to invite members.
+            </p>}
+            {formData.is_public === false && !formData.team_only && (original?.is_public !== false || original?.team_only) &&
+                <p role="status">Saving as private removes all followers, team access and invitations. Changing visibility later will not restore them.</p>}
+        </>;
     };
 
     const renderTagEditor = () => (
@@ -1916,7 +1948,7 @@ function Card(props) {
                 <div className="card-study-line">
                     {studyPeriod && <span>{studyPeriod}</span>}
                     {displayCardData.research?.status && <b>{displayCardData.research.status}</b>}
-                    {displayCardData.is_public === false && <span>Private</span>}
+                    {displayCardData.is_public === false && <span>{displayCardData.team_only ? 'Team only' : 'Private'}</span>}
                 </div>
             )}
             <div className="card-meta-row">
@@ -1961,7 +1993,7 @@ function Card(props) {
                 >
                 {commentsOpen ? (
                     <CardComments
-                        readOnly={!canEdit && formData.is_public === false}
+                        readOnly={!canEdit && formData.is_public === false && !formData.team_only}
                         cardId={formData.cardID}
                         title={formData.title}
                         draft={commentDraft}
@@ -2192,8 +2224,11 @@ function Card(props) {
                         <>
 
                     {!isLearnMoreEditMode && <ProjectHeading project={formData} isLoggedIn={props.isLoggedIn}
-                        onResearchSaved={({ research, updated_at }) => {
-                            setFormData(prev => ({ ...prev, research, updated_at }));
+                        onResearchSaved={({ research, details, updated_at }) => {
+                            const changes = { updated_at, ...(research && { research }),
+                                ...(details && { ...projectDetails(details), original_title: details.title }) };
+                            setFormData(prev => ({ ...prev, ...changes }));
+                            setLearnMoreBackup(prev => prev && { ...prev, ...changes });
                             window.dispatchEvent(new CustomEvent('atlas:card-uploaded'));
                         }}
                         onLocate={props.onZoom && formData.latitude != null && formData.longitude != null
@@ -2332,16 +2367,7 @@ function Card(props) {
                             {renderTagEditor()}
 
                             <p><strong>Visibility:</strong></p>
-                            <select
-                                className="learn-more-inline-input"
-                                value={formData.is_public !== false ? "true" : "false"}
-                                onChange={(e) => setFormData(prev => ({ ...prev, is_public: e.target.value !== "false" }))}
-                            >
-                                <option value="true">Public (visible to everyone)</option>
-                                <option value="false">Private (creator and administrators)</option>
-                            </select>
-                            {formData.is_public === false && learnMoreBackup?.is_public !== false &&
-                                <p role="status">Saving as private ends all follows, invitations and team editing access. Making the project public again will not restore them.</p>}
+                            {renderVisibility('learn-more-inline-input')}
                             <ResearchFields ref={researchRef} value={formData.research} disabled={loading}
                                 onChange={research => setFormData(prev => ({ ...prev, research }))} />
                             <div className="learn-more-location-section" data-onboarding-target="learn-more-coordinates-polygon">
@@ -2937,14 +2963,7 @@ function Card(props) {
                     {renderTagEditor()}
                     <label>
                         Visibility:
-                        <select
-                            name="is_public"
-                            value={formData.is_public !== false ? "true" : "false"}
-                            onChange={(e) => setFormData(prev => ({ ...prev, is_public: e.target.value !== "false" }))}
-                        >
-                            <option value="true">Public (visible to everyone)</option>
-                            <option value="false">Private (creator and administrators)</option>
-                        </select>
+                        {renderVisibility()}
                     </label>
                     <label>
                         Latitude:

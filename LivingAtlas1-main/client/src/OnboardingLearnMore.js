@@ -17,7 +17,7 @@ const LEARN_MORE_STEPS = [
         selector: '[data-onboarding-target="project-community"]',
         optional: true,
         title: 'Follow or collaborate',
-        description: 'Creators use Manage team to invite research editors. Other members can choose Follow for updates and comments. Open My Workspace to review invitations and notifications.',
+        description: 'Use Manage team to invite a Viewer, Research editor or Project editor. Review invitations in My Workspace. Follow public projects for updates and comments.',
         placement: 'bottom',
     },
     {
@@ -37,7 +37,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-toolbar"]',
         title: 'Top Toolbar',
-        description: 'Open Comments to read the discussion. Sign in to post on public projects. The creator and administrators can moderate public comments. Administrators can read private discussions on other projects.',
+        description: 'Open Comments to read the discussion. Sign in to post on public projects. The creator and administrators can moderate public comments. On Team only projects, editors can also post. Only the creator moderates there.',
         placement: 'bottom',
         scrollTo: '[data-onboarding-target="learn-more-toolbar"]',
     },
@@ -65,7 +65,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-text-area"]',
         title: 'Edit Mode - Fields Editing',
-        description: 'Expand Research details to edit study information. Press Enter to add a tag. Saving as Private cancels follows, invitations and team editing. Only the creator and administrators can view private projects.',
+        description: 'Expand Research details to edit study information. Press Enter to add a tag. Team only keeps members and removes followers. Private removes members and invitations, leaving only you and administrators.',
         placement: 'left',
         scrollTo: '[data-onboarding-target="learn-more-text-area"]',
     },
@@ -93,7 +93,7 @@ const LEARN_MORE_STEPS = [
     {
         selector: '[data-onboarding-target="learn-more-arcgis-section"]',
         title: 'Edit Mode - ArcGIS & Custom Layers',
-        description: 'Anyone can open layers linked to a public project. The creator and administrators can open them through a private project. Check a layer to show it on your map. Your choices affect only your view.',
+        description: 'Anyone can open layers linked to a public project. Team only includes accepted members. Private limits access to the creator and administrators. Check a layer to show it on your map. Your choices affect only your view.',
         placement: 'left',
         scrollTo: '[data-onboarding-target="learn-more-arcgis-section"]',
     },

@@ -30,8 +30,10 @@ test('sends the active session only to protected first-party routes', async () =
     expect(suspension.config.headers.get('Authorization')).toBe(`Bearer ${token}`);
 });
 
-test('only first-party card comment routes receive the active session', async () => {
-    for (const url of ['/cards/12/comments?before_id=5', '/cards/12/comments/8']) {
+test('only first-party comment and workspace routes receive the active session', async () => {
+    for (const url of ['/cards/12/comments?before_id=5', '/cards/12/comments/8',
+        '/workspace/drafts', '/workspace/drafts/b518b780-413a-4523-a704-a3c03db4a019?version=1',
+        '/workspace/projects/12/role', '/workspace/projects/12/leave', '/workspace/projects/12/details']) {
         expect((await api.get(url)).config.headers.get('Authorization')).toBe(`Bearer ${token}`);
         expect((await api.get(url, { baseURL: 'https://fixture.example.invalid' })).config.headers.get('Authorization')).toBeUndefined();
     }

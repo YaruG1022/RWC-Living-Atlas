@@ -12,7 +12,7 @@ test('dialog and history display the same categorized release with earlier histo
     const { unmount } = render(<ChangelogModal isOpen onClose={() => {}} />, { container: appRoot });
     const sections = screen.getAllByRole('group');
     const releaseSection = date => sections.find(section => within(section).queryByText(`Update Date: ${date}`));
-    expect(guiReleases.slice(0, 12).map(release => release.date)).toEqual(['12/16/2026', '12/15/2026', '12/12/2026', '12/4/2026', '11/25/2026', '11/24/2026', '11/21/2026', '11/14/2026', '11/6/2026', '10/26/2026', '10/24/2026', '10/18/2026']);
+    expect(guiReleases.slice(0, 13).map(release => release.date)).toEqual(['12/31/2026', '12/16/2026', '12/15/2026', '12/12/2026', '12/4/2026', '11/25/2026', '11/24/2026', '11/21/2026', '11/14/2026', '11/6/2026', '10/26/2026', '10/24/2026', '10/18/2026']);
     const onlineStatusDates = guiReleases.filter(release =>
         release.groups.some(group => group.items.some(item => item.startsWith('Use Online status in More filters')))
     ).map(release => release.date);
@@ -28,7 +28,12 @@ test('dialog and history display the same categorized release with earlier histo
     const migration = within(december16).getByRole('heading', { name: 'Azure to AWS Migration Preparation' });
     expect(migration.nextElementSibling.children).toHaveLength(1);
     expect(migration.nextElementSibling).toHaveTextContent(/No live data moved/);
-    expect(december16.open).toBe(true);
+    const december31 = releaseSection('12/31/2026');
+    expect(december31.open).toBe(true);
+    for (const name of ['Drafts in My Workspace', 'Project Team Roles', 'Team-only Projects']) {
+        expect(within(december31).getByRole('heading', { name })).toBeInTheDocument();
+    }
+    expect(december16.open).toBe(false);
     for (const name of ['My Workspace', 'Project Updates and Notifications', 'Research Collaboration', 'Project Gallery']) {
         expect(within(december16).getByRole('heading', { name })).toBeInTheDocument();
     }

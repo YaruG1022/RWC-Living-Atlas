@@ -6,14 +6,16 @@ import logging
 from fastapi import HTTPException
 
 from database import get_request_connection, release_request_connection
+from project_visibility import team_access_sql
 from sessions import require_account
 
 
 logger = logging.getLogger(__name__)
 
 # Apply this before aggregating, sorting or paging. Administrators can
-# inspect private projects, but only their creators can change them.
-VISIBLE_PROJECT = "(COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s)"
+# inspect private projects, but only their creators have full editing rights.
+VISIBLE_PROJECT = f"""(COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s
+    OR {team_access_sql('c', '%(viewer_id)s')})"""
 EDITABLE_PROJECT = """(COALESCE(c.UserID = %(viewer_id)s, FALSE)
     OR (%(viewer_admin)s AND COALESCE(c.is_public, TRUE)))"""
 
@@ -127,7 +129,7 @@ _PROJECTS = f"""
         COALESCE(c.is_public, TRUE) AS is_public,
         COALESCE(c.GalleryLayout, 'featured') AS gallery_layout,
         c.GalleryImageIDs AS gallery_image_ids,
-        c.research, c.updated_at, {EDITABLE_PROJECT} AS can_edit
+        c.research, c.updated_at, {EDITABLE_PROJECT} AS can_edit, c.team_only
     FROM Cards c
     LEFT JOIN Categories cat ON c.CategoryID = cat.CategoryID
     LEFT JOIN Files f ON c.CardID = f.CardID
@@ -139,7 +141,7 @@ _COLUMNS = (
     "username", "email", "contact_email", "name", "title", "cardID", "category", "date", "description",
     "org", "funding", "link", "link_text", "tags", "latitude", "longitude", "thumbnail_link",
     "location_type", "polygon_fill_color", "polygon_line_style", "images", "files", "polygon_vertices",
-    "is_public", "gallery_layout", "gallery_image_ids", "research", "updated_at", "can_edit",
+    "is_public", "gallery_layout", "gallery_image_ids", "research", "updated_at", "can_edit", "team_only",
 )
 
 

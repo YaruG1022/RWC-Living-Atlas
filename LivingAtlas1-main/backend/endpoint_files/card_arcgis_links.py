@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from database import get_request_connection, release_request_connection
 from project_research import record_project_edit
+from project_visibility import team_access_sql
 
 from sessions import (bearer_token, optional_bearer_token, require_write_account,
                       require_project_editor, viewer_user_id)
@@ -13,7 +14,8 @@ card_arcgis_links_router = APIRouter()
 
 # Only the viewer's own map preferences are writable under this policy.
 # Adding or removing a project link requires require_project_editor instead.
-_VISIBLE_LINK = "(COALESCE(card.is_public,TRUE) OR card.UserID=viewer.UserID OR viewer.Is_Admin)"
+_VISIBLE_LINK = f"""(COALESCE(card.is_public,TRUE) OR card.UserID=viewer.UserID
+    OR viewer.Is_Admin OR {team_access_sql('card', 'viewer.UserID')})"""
 
 
 def _database():

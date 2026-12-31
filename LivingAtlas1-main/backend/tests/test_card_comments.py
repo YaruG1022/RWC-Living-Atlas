@@ -17,8 +17,8 @@ class CardCommentTests(unittest.IsolatedAsyncioTestCase):
     owner = (7, "owner@example.invalid", False)
     member = (9, "member@example.invalid", False)
     admin = (3, "admin@example.invalid", True)
-    public = (7, True)
-    private = (7, False)
+    public = (7, True, False)
+    private = (7, False, False)
     posted = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
 
     @classmethod
@@ -84,6 +84,22 @@ class CardCommentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(denied.status_code, 404)
         self.assertFalse(any("DELETE FROM" in c.args[0] or "INSERT INTO" in c.args[0]
                              for c in self.cursor.execute.call_args_list))
+
+    async def test_team_discussion_distinguishes_viewers_editors_and_outsiders(self):
+        team = (7, False, True)
+        for role in (None, "viewer", "editor", "project_editor"):
+            self.cursor.fetchone.side_effect = [self.member, team, (role,)]
+            self.cursor.fetchall.return_value = []
+            response = await self.client.get(self.url, headers=self.headers)
+            self.assertEqual(response.status_code, 200 if role else 404)
+            if role:
+                self.assertEqual(response.json()["can_post"], role != "viewer")
+                self.assertFalse(response.json()["can_delete"])
+            self.cursor.fetchone.side_effect = [
+                self.member, ("Neighbor",), self.member, team, (role,), (6, self.posted),
+            ]
+            post = await self.client.post(self.url, headers=self.headers, json={"body": "New"})
+            self.assertEqual(post.status_code, {None: 404, "viewer": 403}.get(role, 201))
 
     async def test_guest_cannot_write_and_bad_credentials_do_not_fall_back_to_guest(self):
         self.assertEqual((await self.client.post(self.url, json={"body": "Hello"})).status_code, 401)

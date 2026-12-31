@@ -948,12 +948,13 @@ function UserManual() {
               <button className="close-modal-button" style={{ position: 'static', fontSize: '20px', pointerEvents: 'none' }}>&times;</button>
             </div>
             <div className="project-draft-notice">
-              <div><strong>Draft saved in this tab.</strong> Signing out or closing the tab clears the draft.</div>
+              <div><strong>Edits autosave in this tab until sign-out.</strong> Save to My Workspace → Drafts to continue on any device.</div>
               <button type="button" className="cancel_button" disabled>Save draft</button>
             </div>
             <label htmlFor="manual-visibility">Visibility:</label>
             <select id="manual-visibility" disabled className="um-form-input-mock">
               <option>Public (visible to everyone)</option>
+              <option>Team only</option>
               <option>Private (creator and administrators)</option>
             </select>
             <label>Author Name (required):</label>
@@ -1901,6 +1902,7 @@ function UserManual() {
                   <p style={{ margin: '0 0 4px' }}><strong>Visibility:</strong></p>
                   <select className="learn-more-inline-input" style={{ pointerEvents: 'none' }}>
                     <option>Public (visible to everyone)</option>
+                    <option>Team only</option>
                     <option>Private (creator and administrators)</option>
                   </select>
                 </div>

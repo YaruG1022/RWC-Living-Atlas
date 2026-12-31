@@ -66,7 +66,10 @@ class ProjectReadTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(result.status_code, 200, path)
                     self.assertIn("no-store", result.headers["cache-control"])
                     sql, params = self.cursor.execute.call_args.args
-                    self.assertIn("WHERE (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s)", sql)
+                    self.assertIn("WHERE (COALESCE(c.is_public, TRUE) OR c.UserID = %(viewer_id)s OR %(viewer_admin)s", sql)
+                    self.assertIn("OR (c.team_only AND", sql)
+                    self.assertIn("pc.card_id = c.CardID AND pc.user_id = %(viewer_id)s", sql)
+                    self.assertIn("pc.status = 'editor' AND NOT team_creator.Is_Suspended", sql)
                     if path == "/card/91":
                         self.assertIn("AND c.CardID = %(card_id)s", sql)
                         self.assertEqual(params["card_id"], 91)

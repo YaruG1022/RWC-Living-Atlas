@@ -62,19 +62,57 @@
 }
 .project-community-panel .community-invite {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(150px, .85fr) auto;
+    align-items: end;
     gap: 5px 8px;
 }
-.community-invite label { grid-column: 1 / -1; }
-.project-community-panel .community-invite input[type="text"] {
+.project-community-panel .community-invite label,
+.project-research-editor .community-fields > label,
+.project-research-editor .community-fields > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin: 0;
+    color: #294862;
+    font-size: .875rem;
+    font-weight: 600;
+}
+.project-community-panel .community-invite input[type="text"],
+.project-community-panel :is(label, li) select,
+.project-research-editor .community-fields > label input {
     margin: 0;
     padding: 7px 9px;
     border: 1px solid #bfd0e1;
     border-radius: 7px;
     min-width: 0;
+    min-height: 34px;
+    max-width: 100%;
+    box-sizing: border-box;
     font: inherit;
+    font-weight: 400;
     color: #203f59;
     background: white;
+}
+.community-role, .community-role-help {
+    background: #e7f1f6;
+    color: #28516e;
+    border-radius: 7px;
+    padding: 7px 10px;
+}
+.community-role { font-size: .83rem; font-weight: 600; }
+.community-role svg { margin-right: 4px; }
+.community-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.community-fields > :is(:first-child, :last-child) { grid-column: 1 / -1; }
+.community-fields .rich-text-editor { font-weight: 400; margin-bottom: 0; }
+.project-community-panel li > span { flex: 1 1 120px; }
+@media (max-width: 580px) {
+    .project-community-panel .community-invite, .community-fields { grid-template-columns: minmax(0, 1fr); }
+    .project-community-panel li > span { flex-basis: 100%; }
+    .project-community-panel li select { flex: 1 1 140px; }
 }
 .project-community-panel ul { list-style: none; margin: 0; padding: 0; }
 .project-community-panel li {

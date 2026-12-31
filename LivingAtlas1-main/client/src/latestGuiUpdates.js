@@ -143,6 +143,32 @@ const novemberGuiUpdates = [
 // Newest first. Earlier September releases remain in their existing sections.
 export const guiReleases = [
     {
+        date: '12/31/2026',
+        groups: [
+            {
+                title: 'Drafts in My Workspace',
+                items: [
+                    'Save multiple project drafts to your account. Choose My Workspace → Drafts → Continue on any device. Only you can open your drafts.',
+                    'Unsaved edits stay in the current tab. Reselect files and images when you resume. If a newer version exists, choose Save a copy to keep both.',
+                ],
+            },
+            {
+                title: 'Project Team Roles',
+                items: [
+                    'Use Manage team to invite a Viewer, Research editor or Project editor, change a role or remove a member. Existing collaborators keep their research editing rights.',
+                    'Research editors can change the 15 research fields. Project editors can also update the title, author, contact email, organization, funding and description. Members can leave from Collaborations.',
+                ],
+            },
+            {
+                title: 'Team-only Projects',
+                items: [
+                    'Choose Team only to share with accepted members and Atlas administrators. Invitees can review the title, creator and role in My Workspace → Invitations before accepting.',
+                    'Switching from Public to Team only removes followers and keeps the team. Choosing Private removes members and pending invitations. Only the creator and administrators can view private projects.',
+                ],
+            },
+        ],
+    },
+    {
         date: '12/16/2026',
         groups: [
             {

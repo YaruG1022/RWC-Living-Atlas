@@ -23,7 +23,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Open Projects to browse public studies. Only the creator and Atlas administrators can view private projects. An administrator viewing someone else’s private project has read-only access. A link preserves these restrictions."
+          "text": "Open Projects to browse public studies. Team only projects appear for their creator, accepted members and administrators. Only the creator and Atlas administrators can view private projects. An administrator viewing someone else’s private project has read-only access. A link preserves these restrictions."
         }
       ]
     },
@@ -210,7 +210,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Look below the title for study years, project status and the Private label when applicable. Years refer to the research period. Open the project to see the full title and posting date. List view also shows the organization when available."
+          "text": "Look below the title for study years, project status and a Team only or Private label when applicable. Years refer to the research period. Open the project to see the full title and posting date. List view also shows the organization when available."
         }
       ]
     },

@@ -282,8 +282,12 @@ async def upload_form(
     session_token: str = Depends(bearer_token),
     cardID: Optional[int] = Form(None, gt=0),
     is_public: Optional[bool] = Form(None),
+    team_only: Optional[bool] = Form(None),
+    draft_id: Optional[uuid.UUID] = Form(None),
+    draft_version: Optional[int] = Form(None, ge=1, lt=2**31),
     research: Optional[str] = Form(None),
     original_research: Optional[str] = Form(None),
+    original_details: Optional[str] = Form(None),
     gallery_layout: Optional[str] = Form(None),
     gallery_image_ids: Optional[str] = Form(None),
     category: Optional[str] = Form("None"),
@@ -364,9 +368,17 @@ async def upload_form(
     try:
         upload_cur = upload_conn.cursor()
         requester_id, _, requester_is_admin = require_write_account(upload_cur, session_token)
+        if (draft_id is None) != (draft_version is None) or (update and draft_id is not None):
+            raise HTTPException(422, "A draft ID and version can only be used together to create a project.")
+        if team_only and is_public:
+            raise HTTPException(422, "A team-only project cannot be public.")
         if update:
             lookup = """
-                SELECT c.CardID, c.UserID, u.Username, COALESCE(c.is_public, TRUE), c.research
+                SELECT c.CardID, c.UserID, u.Username, COALESCE(c.is_public, TRUE), c.team_only,
+                       jsonb_build_object('title', c.Title, 'name', COALESCE(c.Name, ''),
+                           'contact_email', COALESCE(c.ContactEmail, u.Email, ''),
+                           'org', COALESCE(c.Organization, ''), 'funding', COALESCE(c.Funding, ''),
+                           'description', COALESCE(c.Description, '')), c.research
                 FROM Cards c JOIN Users u ON u.UserID = c.UserID
                 WHERE u.Username = %s AND u.Email = %s AND c.Title = %s AND (COALESCE(c.is_public, TRUE) OR c.UserID = %s)
             """
@@ -381,9 +393,14 @@ async def upload_form(
                     status_code=404,
                     detail="Card not found for update. Refresh the project list and try again.",
                 )
-            nextcardid, userID, current_username, currently_public, saved_research = matches[0]
+            (nextcardid, userID, current_username, currently_public, currently_team,
+             saved_details, saved_research) = matches[0]
+            if team_only is None:
+                if currently_team and is_public:
+                    raise HTTPException(409, "Reload the project before changing team access.")
+                team_only = currently_team
             if is_public is None:
-                is_public = currently_public
+                is_public = currently_public and not team_only
             if not is_public and requester_id != userID:
                 raise HTTPException(403, "Only the creator can make this project private.")
             if not is_public and username != current_username:
@@ -414,8 +431,23 @@ async def upload_form(
             if user_row[0] != requester_id:
                 raise HTTPException(status_code=403, detail="Create the project with the account you are signed in to.")
             userID = requester_id
+            team_only = bool(team_only)
             if is_public is None:
-                is_public = True
+                is_public = not team_only
+            if draft_id is not None:
+                # Consume once in this transaction. A failed save leaves the draft intact.
+                from endpoint_files.project_drafts import consume_draft
+                consume_draft(upload_cur, requester_id, draft_id, draft_version)
+
+        if update and original_details is not None:
+            try:
+                original = json.loads(original_details)
+            except (ValueError, RecursionError):
+                raise HTTPException(422, "Invalid project details snapshot.") from None
+            if not isinstance(original, dict):
+                raise HTTPException(422, "Invalid project details snapshot.")
+            if original != saved_details:
+                raise HTTPException(409, "Project details changed. Reload the project before saving.")
 
         # Compare the research snapshot under the card lock. Gallery edits
         # also move updated_at and shouldn't invalidate the owner's own form.
@@ -523,13 +555,13 @@ async def upload_form(
                     Description=%s, Organization=%s, Funding=%s, Link=%s, LinkText=%s,
                     Thumbnail_Link=COALESCE(%s, Thumbnail_Link), UserID=%s,
                     LocationType=%s, PolygonFillColor=%s, PolygonLineStyle=%s,
-                    research=%s::jsonb, updated_at=statement_timestamp(),
+                    team_only=%s, research=%s::jsonb, updated_at=statement_timestamp(),
                     is_public=%s, ContactEmail=COALESCE(%s, ContactEmail), GalleryLayout=COALESCE(%s, GalleryLayout)
                 WHERE CardID=%s
             """, (name, title, latitude_val, longitude_val, categoryID, description, org,
                   funding, link, link_text, thumbnail_url, userID, location_type or "point",
                   polygon_fill_color or '#0077c0', polygon_line_style or 'solid',
-                  research_json, is_public, contact_email, gallery_layout, nextcardid))
+                  team_only, research_json, is_public, contact_email, gallery_layout, nextcardid))
             if thumbnail_asset:
                 from .images import reserve_image_slots
                 reserve_image_slots(nextcardid, 1, cursor=upload_cur)
@@ -545,15 +577,15 @@ async def upload_form(
                 INSERT INTO Cards
                     (CardID, UserID, Name, Title, Latitude, Longitude, CategoryID,
                      Description, Organization, Funding, Link, LinkText, Thumbnail_Link, LocationType,
-                     PolygonFillColor, PolygonLineStyle, research, updated_at, is_public, ContactEmail, GalleryLayout)
+                     PolygonFillColor, PolygonLineStyle, team_only, research, updated_at, is_public, ContactEmail, GalleryLayout)
                 VALUES
                     (nextval('project_card_id_seq'), %s, %s, %s, %s, %s, %s,
-                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, statement_timestamp(), %s, %s, %s)
+                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, statement_timestamp(), %s, %s, %s)
                 RETURNING CardID
             """, (userID, name, title, latitude_val, longitude_val,
                   categoryID, description, org, funding, link, link_text, thumbnail_url, location_type or "point",
                   polygon_fill_color or '#0077c0', polygon_line_style or 'solid',
-                  research_json, is_public, contact_email if contact_email is not None else email, gallery_layout or 'featured'))
+                  team_only, research_json, is_public, contact_email if contact_email is not None else email, gallery_layout or 'featured'))
             nextcardid = upload_cur.fetchone()[0]
 
         # --------------------------------------------------

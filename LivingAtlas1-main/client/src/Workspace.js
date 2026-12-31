@@ -9,13 +9,15 @@ import {
 import api from './api';
 import { showAppConfirm } from './appDialogs';
 import { projectPath } from './projectCitation';
-import { readProjectDraft } from './projectDraft';
+import WorkspaceDrafts, { fetchDraftList } from './WorkspaceDrafts';
+import { teamRoles } from './teamRoles';
 import { loadSearches, removeSearch } from './workspaceSearch';
 import './Workspace.css';
 
 const sections = {
     projects: ['My projects', faFolderOpen, 'Create a project to share your research on the map.'],
-    collaborations: ['Collaborations', faUsers, 'Projects you accept invitations to edit will appear here.'],
+    drafts: ['Drafts', faPenToSquare],
+    collaborations: ['Collaborations', faUsers, 'Projects you join as a viewer or editor will appear here.'],
     saved: ['Saved projects', faBookmark, 'Select the heart on a project to save it here.'],
     following: ['Following', faRss, 'Open a public project and choose Follow to receive updates.'],
     notifications: ['Notifications', faBell, 'No notifications yet. Follow a project to get updates.'],
@@ -66,10 +68,13 @@ function WorkspaceMenu({ tab, lists, unread }) {
     </>;
 }
 
-function ProjectRow({ tab, item, pending, busy, respond, markRead }) {
+function ProjectRow({ tab, item, pending, busy, respond, markRead, leave }) {
     const notice = tab === 'notifications';
     const comment = tab === 'comments' || (notice && item.kind === 'comment');
     const needsResponse = notice && item.kind === 'invitation' && pending;
+    const invitation = tab === 'invitations' || (notice && item.kind === 'invitation');
+    const locked = invitation && (item.team_only || item.is_public === false);
+    const role = (invitation || tab === 'collaborations') && teamRoles[item.role];
     const destination = {
         pathname: projectPath(item.cardID),
         search: comment ? '?comments=1' : '',
@@ -82,18 +87,24 @@ function ProjectRow({ tab, item, pending, busy, respond, markRead }) {
                 {!item.read && <strong>Unread</strong>}
                 {item.actor} {activity[item.kind]}
             </div>}
-            <Link className="ws-title" to={destination}>{item.title}</Link>
+            {locked ? <span className="ws-title">{item.title}</span>
+                : <Link className="ws-title" to={destination}>{item.title}</Link>}
             {tab === 'comments' && <p className="ws-comment">{item.body}</p>}
             <div className="ws-meta">
+                {item.team_only ? <span><FontAwesomeIcon icon={faUsers} /> Team only</span>
+                    : item.is_public === false && <span><FontAwesomeIcon icon={faLock} /> Private</span>}
+                {role && <strong>{role.name}</strong>}
                 {notice || comment ? <Timestamp value={item.created_at} /> : <>
-                    {item.is_public === false && <span><FontAwesomeIcon icon={faLock} /> Private</span>}
                     {item.username && <span>{tab === 'invitations' ? 'Invited by ' : 'By '}{item.username}</span>}
-                    {item.org && <span>{item.org}</span>}
-                    {item.category && item.category !== 'None' && <span>{item.category}</span>}
-                    <Timestamp value={item.updated_at} prefix="Updated " />
+                    {!locked && item.org && <span>{item.org}</span>}
+                    {!locked && item.category && item.category !== 'None' && <span>{item.category}</span>}
+                    {!locked && <Timestamp value={item.updated_at} prefix="Updated " />}
                 </>}
             </div>
+            {!notice && role && <p className="ws-permission">{role.summary}</p>}
         </div>
+        {tab === 'collaborations' && <button type="button" disabled={busy}
+            onClick={() => leave(item)}>Leave team</button>}
         {tab === 'invitations' && <div className="ws-actions">
             <button type="button" disabled={busy} className="ws-primary" onClick={() => respond(item.cardID, true)}>Accept</button>
             <button type="button" disabled={busy} onClick={() => respond(item.cardID, false)}>Decline</button>
@@ -105,13 +116,14 @@ function ProjectRow({ tab, item, pending, busy, respond, markRead }) {
     </li>;
 }
 
-function WorkspaceList({ tab, lists, unread, busy, markRead, remove, respond }) {
+function WorkspaceList({ tab, lists, unread, busy, markRead, remove, respond, leave }) {
     const [query, setQuery] = useState('');
     const [name, icon, hint] = sections[tab];
     const items = lists[tab];
     const terms = query.trim().toLowerCase().split(/\s+/);
     const results = items.filter(row => {
-        const text = [row.title, row.username, row.actor, row.org, row.category, row.body, row.label].join(' ').toLowerCase();
+        const text = [row.title, row.username, row.actor, row.org, row.category, row.body, row.label,
+            teamRoles[row.role]?.name, row.team_only && 'Team only'].filter(Boolean).join(' ').toLowerCase();
         return terms.every(term => text.includes(term));
     });
     return <section className="ws-list" aria-label={name}>
@@ -124,7 +136,7 @@ function WorkspaceList({ tab, lists, unread, busy, markRead, remove, respond }) 
             )}
         </div>
         {tab === 'invitations' && items.length > 0 && (
-            <p>Accept to edit the research details of a public project. The creator keeps control of visibility and ownership.</p>
+            <p>Accept an invitation to join the team. Team-only projects open after you accept.</p>
         )}
         {tab === 'notifications' && items.length === 100 && <p>Showing the latest 100 notifications. Mark all as read includes older notifications.</p>}
         {items.length > 0 && <div className="ws-filter">
@@ -141,7 +153,7 @@ function WorkspaceList({ tab, lists, unread, busy, markRead, remove, respond }) 
             ) : (
                 <ProjectRow key={item.id ?? item.cardID} tab={tab} item={item} busy={busy}
                     pending={item.kind === 'invitation' && lists.invitations.some(invite => invite.cardID === item.cardID)}
-                    markRead={markRead} respond={respond} />
+                    markRead={markRead} respond={respond} leave={leave} />
             ))}
         </ul> : <div className="ws-empty">
             <FontAwesomeIcon icon={items.length ? faMagnifyingGlass : icon} />
@@ -155,7 +167,6 @@ function WorkspaceContent({ email }) {
     const location = useLocation();
     const section = new URLSearchParams(location.search).get('tab');
     const tab = Object.prototype.hasOwnProperty.call(sections, section) ? section : 'projects';
-    const [draft] = useState(() => readProjectDraft(email));
     const [revision, refresh] = useReducer(n => n + 1, 0);
     const [lists, setLists] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -177,9 +188,11 @@ function WorkspaceContent({ email }) {
         Promise.all([
             api.get('/workspace', { signal, skipRetry: true }),
             loadSearches(email).catch(() => null),
-        ]).then(([{ data }, searches]) => {
+            fetchDraftList(email).catch(() => null),
+        ]).then(([{ data }, searches, drafts]) => {
             if (signal.aborted) return;
-            const next = { ...data, collaborations: data.collaborating, searches: searches || [] };
+            const next = { ...data, collaborations: data.collaborating, searches: searches || [],
+                drafts: drafts || [], draftError: drafts === null };
             if (!Object.keys(sections).every(id => Array.isArray(next[id]))) throw new Error('Incomplete workspace');
             setLists(next);
             if (!searches) setError('Saved searches are unavailable. Refresh to try again.');
@@ -215,6 +228,16 @@ function WorkspaceContent({ email }) {
         () => api.post('/workspace/projects/' + id + '/respond', { accept }, { skipRetry: true }),
         accept ? <>Invitation accepted. <Link to={sectionUrl('collaborations')}>View collaborations</Link></> : 'Invitation declined.'
     );
+    const leave = async item => {
+        const warning = item.team_only
+            ? 'You will lose access to this project unless you have administrator access.'
+            : 'You can still view the public project.';
+        if (await showAppConfirm(`Leave the team for “${item.title}”? ${warning} You will need a new invitation to rejoin.`,
+            { title: 'Leave team?', confirmLabel: 'Leave team' })) {
+            change(() => api.post('/workspace/projects/' + item.cardID + '/leave', {}, { skipRetry: true }),
+                'You left the team.');
+        }
+    };
     const markRead = id => change(
         () => api.post('/workspace/read', id ? { id } : {}, { skipRetry: true }),
         id ? 'Notification marked as read.' : 'All notifications marked as read.'
@@ -234,21 +257,19 @@ function WorkspaceContent({ email }) {
                 </button>
                 <Link className="ws-button" to="/?workspace=layers"><FontAwesomeIcon icon={faLayerGroup} /> My layers</Link>
                 <Link className="ws-button ws-primary" to="/?workspace=create">
-                    <FontAwesomeIcon icon={draft ? faPenToSquare : faPlus} /> {draft ? 'Resume draft' : 'New project'}
+                    <FontAwesomeIcon icon={faPlus} /> New project
                 </Link>
             </div>
         </div>
-        {draft && <p className="ws-note">
-            Draft in this tab · <strong>{draft.formData.title.trim() || 'Untitled project'}</strong>
-            {draft.needsFiles && ' · Reselect files and images when you resume.'}
-        </p>}
         {notice && <p role="status" className="ws-note">{notice}</p>}
         {error && <p role="alert" className="ws-error">{error}</p>}
         {loading && !lists && <p role="status">Loading your workspace…</p>}
         {lists && <div className="ws-layout" aria-busy={busy}>
             <WorkspaceMenu tab={tab} lists={lists} unread={lists.unread} />
-            <WorkspaceList key={tab} tab={tab} lists={lists} unread={lists.unread} busy={busy}
-                respond={respond} markRead={markRead} remove={remove} />
+            {tab === 'drafts'
+                ? <WorkspaceDrafts email={email} drafts={lists.drafts} failed={lists.draftError} onRefresh={refresh} />
+                : <WorkspaceList key={tab} tab={tab} lists={lists} unread={lists.unread} busy={busy}
+                    respond={respond} markRead={markRead} remove={remove} leave={leave} />}
         </div>}
     </main>;
 }

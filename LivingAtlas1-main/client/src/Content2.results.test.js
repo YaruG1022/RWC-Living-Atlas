@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import Content2 from './Content2';
 import { makeRadiusArea } from './spatialSearch';
 import api from './api';
@@ -147,6 +147,46 @@ const monitoring = {
         questions: 'How are salmon affected?', variables: 'Temperature', methodology: 'Field survey',
     },
 };
+test('clears analytics immediately when the same account loses admin access', async () => {
+    const props = { email: 'member@example.invalid', isLoggedIn: true, isCollapsed: true,
+        analysis: { open: true, onClose: jest.fn() }, onSpatialResults: jest.fn() };
+    let reads = 0;
+    api.get.mockImplementation(url => {
+        if (url === '/getBookmarkedCards') return Promise.resolve({ data: { bookmarkedCards: [] } });
+        return ++reads === 1 ? Promise.resolve(response(monitoring)) : new Promise(() => {});
+    });
+    const { rerender } = render(<Harness {...props} isAdmin />);
+    expect(await screen.findByRole('button', { name: /2018, 1 in study period/ })).toBeInTheDocument();
+    rerender(<Harness {...props} isAdmin={false} />);
+    expect(reads).toBe(2);
+    expect(props.onSpatialResults).toHaveBeenLastCalledWith(new Set());
+    expect(screen.queryByLabelText('Matching projects')).toBeNull();
+    expect(screen.queryByText('Water sites')).toBeNull();
+});
+
+test('analytics filters map and projects without extra reads and clears results across viewers', async () => {
+    const onSpatialResults = jest.fn();
+    const analysis = { open: true, timelineExpanded: false, onClose: jest.fn(), onToggleTimeline: jest.fn() };
+    const props = { onSpatialResults, analysis, isCollapsed: true };
+    api.get.mockResolvedValueOnce(response(monitoring, other)).mockImplementation(() => new Promise(() => {}));
+    const { rerender } = render(<Harness {...props} />);
+    fireEvent.click(await screen.findByRole('button', { name: /2018, 1 in study period/ }));
+    expect(onSpatialResults).toHaveBeenLastCalledWith(new Set(['1']));
+    expect(screen.getByText('1 match')).toBeInTheDocument();
+    fireEvent.click(button('Breakdown'));
+    fireEvent.click(button(/Watershed Center 1/));
+    expect(onSpatialResults).toHaveBeenLastCalledWith(new Set(['1']));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear all' })[0]);
+    expect(onSpatialResults).toHaveBeenLastCalledWith(new Set(['1', '2']));
+    expect(api.get).toHaveBeenCalledTimes(1);
+    rerender(<Harness {...props} isLoggedIn email="other@example.invalid" />);
+    expect(onSpatialResults).toHaveBeenLastCalledWith(new Set());
+    expect(screen.queryByText('Watershed Center')).not.toBeInTheDocument();
+    const panel = within(screen.getByRole('complementary', { name: 'Research analytics' }));
+    expect(panel.getByText('Loading projects…')).toBeInTheDocument();
+    expect(panel.queryByLabelText('Matching projects')).not.toBeInTheDocument();
+});
+
 test('a workspace search restores its boundary and research filters using only current results', async () => {
     const searchId = 'saved-zone';
     const saved = { id: searchId, query: 'water', research: { status: 'Completed' },

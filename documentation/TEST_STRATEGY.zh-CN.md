@@ -74,7 +74,7 @@ flowchart TD
 
 本地界面验证（UI verification）：2026-11-16 完成内置图层（built-in layer）样式统一和应用内弹窗（in-app dialog）检查，覆盖取消、名称校验（validation）、消息队列（message queue）、嵌套弹窗（nested dialog）、键盘隔离（keyboard isolation）与焦点恢复（focus restoration）。相关组件测试（component test）共 99 项通过，详情及首次失败记录见[本轮证据](reviews/layer-style-app-dialogs/README.md)。
 
-### 账户与卡片功能验证（2026-12-16）
+### 账户与卡片功能验证（2026-12-31）
 
 | 场景 | 判定依据 | 本地证据 |
 |---|---|---|
@@ -84,10 +84,11 @@ flowchart TD
 | 创建和编辑卡片 | 标签（tags）支持回车、逗号、移除和保存。位置提示在窄屏可读 | [界面验证（interface verification）](reviews/account-suspension-card-comments/README.md) |
 | 私有项目 | 创建者可读写，其他管理员只读。搜索、地图、个人页、永久链接（permalinks）、图片、文件、留言和关联图层（layers）均检查身份。撤销管理员身份后再次请求应被拒绝 | [第二阶段验证](reviews/project-discovery-phase-two/README.md) |
 | 研究信息与分享 | 研究年份按区间重叠筛选，旧表单保留新字段。直接打开、刷新、改名后链接仍有效，删除后编号不复用。检查引用和导出范围 | [研究字段测试（research field tests）](../LivingAtlas1-main/client/src/projectResearch.test.js) · [筛选测试（filter tests）](../LivingAtlas1-main/client/src/projectFilters.test.js) · [链接测试（link tests）](../LivingAtlas1-main/client/src/ProjectRoute.test.js) |
-| 工作台、关注与协作 | 工作台只显示仍可访问的项目。邀请需本人接受，编辑仅限研究字段，旧内容冲突应被拒绝。核对留言提醒、已读隔离、取消关注和转为私有时撤销协作权限 | [第三阶段验证](reviews/research-workspace-phase-three/README.md) · [三账户检查](../LivingAtlas1-main/backend/scripts/check_workspace.py) |
-| 草稿与发布 | 刷新后可恢复本标签页（tab）的新建草稿，切换账户及退出登录会清除草稿，文件需重新选择 | [创建表单测试（form tests）](../LivingAtlas1-main/client/src/FormModal.drafts.test.js) |
+| 工作台、关注与协作 | 邀请需本人接受。分别核对查看者（Viewer）、研究编辑者（Research editor）和项目编辑者（Project editor）的可写范围。复查角色修改、留言、已读隔离和旧版本保存冲突 | [第三阶段验证](reviews/research-workspace-phase-three/README.md) · [三账户检查](../LivingAtlas1-main/backend/scripts/check_workspace.py) |
+| 仅团队可见（Team only） | 待接受邀请不开放项目内容。核对成员加入、退出、移除、创建者暂停，以及公开、团队与私有之间的切换对关注和权限的影响 | [权限验证](reviews/workspace-team-drafts/README.md) |
+| 草稿与发布 | 账户可保存多份并跨设备继续。切换账户及退出后清除本标签页（tab）的临时内容，文件需重选。检查版本冲突、另存副本、发布失败回滚及成功后仅清除对应草稿 | [草稿验证](reviews/workspace-team-drafts/README.md) · [创建表单测试（form tests）](../LivingAtlas1-main/client/src/FormModal.drafts.test.js) |
 | 项目查找与预览 | 显示筛选后的数量，区分范围外、零匹配与请求失败。无图卡片使用研究区示意图 | [结果测试（results tests）](../LivingAtlas1-main/client/src/Content2.results.test.js) · [浏览器验证（browser verification）](reviews/project-privacy-phase-one/README.md) |
-| 手册与更新记录 | 复核手册示例和引导，确认 12/15 弹窗和历史页的分组与正文一致，保留 12/12 历史 | [手册验证](reviews/project-discovery-phase-two/README.md) · [两处更新记录测试](../LivingAtlas1-main/client/src/Changelog.test.js) |
+| 手册与更新记录 | 复核手册示例和引导，确认 12/31 弹窗和历史页的分组与正文一致，保留 12/16 和此前历史 | [手册验证](reviews/workspace-team-drafts/README.md) · [两处更新记录测试](../LivingAtlas1-main/client/src/Changelog.test.js) |
 
 ## 5. 下一阶段测试矩阵
 

@@ -15,7 +15,10 @@ import { projectInView } from './projectInView';
 import { researchMatcher } from './projectFilters';
 import { spatialMatcher } from './spatialSearch';
 import ProjectFilterChips, { activeFilters } from './ProjectFilterChips';
-import { formatResearchPeriod } from './projectResearch';
+import { formatResearchPeriod, overlapsPeriod } from './projectResearch';
+import { groupLabel, matchesGroup, projectCounts, timelineLabel, yearSeries } from './researchAnalytics';
+import ResearchTimeline from './ResearchTimeline';
+import ResearchAnalytics from './ResearchAnalyticsPanel';
 import { parseTags } from './CardTags';
 import { curLocationCoordinates, searchLocationCoordinates } from './Content1.js';
 import api from './api.js';
@@ -24,9 +27,13 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faDrawPolygon, faExpand, faAngleDoubleLeft, faAngleDoubleRight, faHeart, faSearch, faTimes, faPlus, faMapMarkerAlt, faList, faGrip, faRightLeft, faThumbtack, faEllipsisV, faQuestion, faPlay } from '@fortawesome/free-solid-svg-icons';
 
 const EMPTY_PROJECT_IDS = new Set();
+const EMPTY_RESULTS = [];
 
 function Content2(props) {
     const { spatialArea, onAreaChange, onSpatialResults } = props;
+    const { analysis } = props;
+    const [timeline, setTimeline] = useState(null);
+    const [group, setGroup] = useState(null);
     const insideArea = useMemo(() => spatialMatcher(spatialArea || null), [spatialArea]);
     const { setCardPanelWidth, cardPanelSide, setCardPanelSide, onCardListViewChange, onOpenProject } = props;
     const isOnLeft = cardPanelSide === 'left';
@@ -206,7 +213,8 @@ function Content2(props) {
 
     const resolvedUsername = props.isLoggedIn ? props.username || '' : '';
     const viewerEmail = props.isLoggedIn ? props.email || '' : '';
-    const viewer = useMemo(() => ({ username: resolvedUsername, email: viewerEmail }), [resolvedUsername, viewerEmail]);
+    const viewer = useMemo(() => ({ username: resolvedUsername, email: viewerEmail, isAdmin: props.isAdmin }),
+        [resolvedUsername, viewerEmail, props.isAdmin]);
     const activeViewer = useRef(viewer);
 
     const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
@@ -232,6 +240,8 @@ function Content2(props) {
             setCategoryConditionCondition(entry.category);
             setSearchCondition(entry.query);
             setResearchFilters(entry.research);
+            setTimeline(entry.timeline || null);
+            setGroup(entry.group || null);
             setShowFavoritesOnly(entry.favorites);
             setShowOnlyInView(entry.inView && !entry.area);
             if (entry.area) onAreaChange?.(entry.area);
@@ -306,6 +316,8 @@ function Content2(props) {
 
     const clearAllFilters = () => {
         if (spatialArea) onAreaChange(null);
+        setTimeline(null);
+        setGroup(null);
         handleCardSearchClear();
         props.setCategoryConditionCondition?.('');
         props.setFilterCondition?.('');
@@ -355,6 +367,8 @@ function Content2(props) {
     useEffect(() => {
         if (activeViewer.current !== viewer) {
             setResearchFilters({});
+            setTimeline(null);
+            setGroup(null);
             setOpenMenuCardID(null);
             setShowFavoritesOnly(false);
         }
@@ -447,6 +461,8 @@ function Content2(props) {
     };
     const chips = [
         spatialArea && { key: 'area', label: 'Area · ' + spatialArea.label, remove: () => onAreaChange(null) },
+        timeline && { key: 'timeline', label: timelineLabel(timeline), remove: () => setTimeline(null) },
+        group && { key: 'distribution', label: groupLabel(group), remove: () => setGroup(null) },
         props.searchCondition && { key: 'search', label: '“' + props.searchCondition + '”', remove: handleCardSearchClear },
         ...activeFilters(filterControls),
         !spatialArea && showOnlyInView && { key: 'scope', label: 'In view', remove: toggleViewScope },
@@ -461,20 +477,30 @@ function Content2(props) {
         const tags = parseTags(card.tags).map(tag => tag.toLowerCase());
         return activeTagFilters.every(tag => tags.includes(tag.toLowerCase()));
     }), [cards, activeTagFilters, props.CategoryCondition, showFavoritesOnly, bookmarkedCardIDs, matchesResearch, spatialArea, insideArea]);
-    const displayedCards = useMemo(() => showOnlyInView && !spatialArea
+    const scopedCards = useMemo(() => showOnlyInView && !spatialArea
         ? matches.filter(card => projectInView(card, props.boundCondition)) : matches,
     [matches, showOnlyInView, props.boundCondition, spatialArea]);
     const loadingProjects = loading || (!failed && props.isLoggedIn && !bookmarksLoaded);
     const cannotLoad = failed || (bookmarksFailed && showFavoritesOnly);
-    // A fixed search area replaces the moving viewport. Send only IDs from
-    // this account's filtered response, never project details saved in a search.
+    const ready = !loadingProjects && !cannotLoad && !restoring;
+    // Keep the playback axis stable while the selected years move. Never
+    // retain a previous account's totals while a fresh request is pending.
+    const cohort = useMemo(() => !ready ? EMPTY_RESULTS : group
+        ? scopedCards.filter(card => matchesGroup(card, group)) : scopedCards, [ready, scopedCards, group]);
+    const series = useMemo(() => yearSeries(cohort), [cohort]);
+    const domain = useMemo(() => !series.domain || !timeline ? series.domain : {
+        min: Math.min(series.domain.min, timeline.from), max: Math.max(series.domain.max, timeline.to),
+    }, [series.domain, timeline]);
+    const displayedCards = useMemo(() => timeline ? cohort.filter(card =>
+        overlapsPeriod(card.research, timeline.from, timeline.to, timeline.includeUndated)) : cohort, [cohort, timeline]);
+    const counts = useMemo(() => projectCounts(displayedCards), [displayedCards]);
+    const syncMap = Boolean(spatialArea || timeline || group || analysis?.open || analysis?.heatmap || analysis?.timelineExpanded);
     useLayoutEffect(() => {
-        if (!spatialArea) return;
-        onSpatialResults?.(loadingProjects || cannotLoad || restoring || !displayedCards.length
+        onSpatialResults?.(!syncMap ? null : !displayedCards.length
             ? EMPTY_PROJECT_IDS : new Set(displayedCards.map(card => String(card.cardID))));
-    }, [spatialArea, onSpatialResults, displayedCards, loadingProjects, cannotLoad, restoring]);
+    }, [syncMap, onSpatialResults, displayedCards]);
     const resultCount = displayedCards.length;
-    const outsideView = showOnlyInView && matches.length > 0 && !resultCount;
+    const outsideView = showOnlyInView && matches.length > 0 && !scopedCards.length;
     const onlyFavorites = showFavoritesOnly && !bookmarkedCardIDs.size;
     const scopeSubtitle = spatialArea ? 'in area' : showOnlyInView ? 'in view' : hasCriteria ? (resultCount === 1 ? 'match' : 'matches') : 'total';
     const scopeButtonLabel = showOnlyInView ? 'In View' : 'All Projects';
@@ -529,7 +555,7 @@ function Content2(props) {
         if (cardContainerRef.current) {
             cardContainerRef.current.scrollTop = 0;
         }
-    }, [props.searchCondition, researchFilters, showFavoritesOnly, showOnlyInView, spatialArea]);
+    }, [props.searchCondition, researchFilters, showFavoritesOnly, showOnlyInView, spatialArea, timeline, group]);
 
     useEffect(() => {
         // Map markers and layer popups can refer to projects outside the list.
@@ -542,6 +568,19 @@ function Content2(props) {
 
     return (
         <>
+            {analysis && <>
+                <ResearchTimeline domain={domain} value={timeline} onChange={setTimeline} counts={counts}
+                    expanded={analysis.timelineExpanded} onExpandedChange={analysis.onToggleTimeline}
+                    hidden={analysis.hidden || isModalOpen || !ready} />
+                {analysis.open && <ResearchAnalytics key={viewerEmail}
+                    cards={displayedCards} counts={counts} years={series.years}
+                    timeline={timeline} onTimeline={setTimeline} group={group} onGroup={setGroup}
+                    chips={chips} onClear={clearAllFilters} onArea={onAreaChange}
+                    loading={loadingProjects || restoring} failed={cannotLoad}
+                    onRetry={bookmarksFailed && showFavoritesOnly ? () => setBookmarkRetry(n => n + 1) : reload}
+                    {...analysis} />}
+            </>}
+
             {/* Sidebar collapse toggle */}
             <div id="right-sidebar">
                 {/* Temporarily hidden; retain the toggle implementation for later use. */}
@@ -733,10 +772,11 @@ function Content2(props) {
                     {hasCriteria && <>
                         <ProjectFilterChips chips={chips} />
                         <div className="card-panel-scope-note">
-                            <span>{spatialArea ? 'Map shows matching projects.' : 'Map markers stay unchanged.'}</span>
+                            <span>{syncMap ? 'Map shows matching projects.' : 'Map markers stay unchanged.'}</span>
                             {viewerEmail && <SaveSearchButton email={viewerEmail} key={JSON.stringify(chips.map(item => item.label))}
                                 criteria={{ query: props.searchCondition, category: props.CategoryCondition, tags: activeTagFilters,
-                                    favorites: showFavoritesOnly, inView: showOnlyInView && !spatialArea, research: researchFilters, area: spatialArea }} />}
+                                    favorites: showFavoritesOnly, inView: showOnlyInView && !spatialArea, research: researchFilters,
+                                    area: spatialArea, timeline, group }} />}
                             <button type="button" onClick={clearAllFilters}>Clear all</button>
                         </div>
                     </>}
@@ -898,6 +938,14 @@ function Content2(props) {
                                 <h3>{failed ? 'Could not load projects' : 'Could not load favorites'}</h3>
                                 <p>Check your connection and try again. Your search is still here.</p>
                                 <button type="button" onClick={failed ? reload : () => setBookmarkRetry(value => value + 1)}>Try again</button>
+                            </>
+                        ) : (timeline || group) && !onlyFavorites && !outsideView ? (
+                            <>
+                                <FontAwesomeIcon icon={faSearch} />
+                                <h3>No projects match this selection</h3>
+                                <p>Remove a filter or adjust the research years to see more projects.</p>
+                                {timeline && <button type="button" onClick={() => setTimeline(null)}>Reset years</button>}
+                                {group && <button type="button" onClick={() => setGroup(null)}>Remove group</button>}
                             </>
                         ) : spatialArea && !onlyFavorites ? (
                             <>

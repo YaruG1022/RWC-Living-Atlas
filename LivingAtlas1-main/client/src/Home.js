@@ -20,7 +20,7 @@ import { applyAreaVisibility } from './AreaFilter';
 import { defaultAreaVisibility } from './builtinLayers';
 import { showAll } from "./Filter.js";
 import { faCommentDots } from '@fortawesome/free-solid-svg-icons';
-import { faBell, faMap, faObjectGroup, faInfoCircle, faEarthAmericas, faWater } from '@fortawesome/free-solid-svg-icons';
+import { faBell, faMap, faObjectGroup, faInfoCircle, faEarthAmericas, faWater, faChartColumn } from '@fortawesome/free-solid-svg-icons';
 import BasemapSwitcher from './BasemapSwitcher';
 import WatershedPanel from './WatershedPanel';
 import SpatialSearchTool from './SpatialSearchTool';
@@ -100,13 +100,24 @@ function Home(props) {
     const [arcgisNavigateTarget, setArcgisNavigateTarget] = useState(null);
     const [isCustomLayerPanelOpen, setIsCustomLayerPanelOpen] = useState(entry.action === 'layers');
     const [isWatershedPanelOpen, setIsWatershedPanelOpen] = useState(false);
+    const [analyticsOpen, setAnalyticsOpen] = useState(false);
+    const [narrowMap, setNarrowMap] = useState(() => window.matchMedia?.('(max-width: 620px)').matches);
+    useEffect(() => {
+        const query = window.matchMedia?.('(max-width: 620px)');
+        if (!query) return;
+        const resize = () => setNarrowMap(query.matches);
+        query.addEventListener('change', resize);
+        return () => query.removeEventListener('change', resize);
+    }, []);
+    const [timelineExpanded, setTimelineExpanded] = useState(false);
+    const [heatmap, setHeatmap] = useState(false);
     const [customLayersRefreshKey, setCustomLayersRefreshKey] = useState(0);
     const [cardPanelSide, setCardPanelSide] = useState('right');
     const [folderExpanded, setFolderExpanded] = useState(false);
     const [itemExpanded, setItemExpanded] = useState(false);
     const [isChangelogOpen, setIsChangelogOpen] = useState(false);
     const [hasUnseenChangelog, setHasUnseenChangelog] = useState(() => {
-        return !localStorage.getItem('changelog_seen_spatial_1231');
+        return !localStorage.getItem('changelog_seen_analytics_1231');
     });
     const [isGeneralOnboardingOpen, setIsGeneralOnboardingOpen] = useState(false);
     const [isGeneralOnboardingTourOpen, setIsGeneralOnboardingTourOpen] = useState(false);
@@ -115,7 +126,7 @@ function Home(props) {
     const [isMapFullscreen, setIsMapFullscreen] = useState(false);
 
     const closeChangelog = () => {
-        localStorage.setItem('changelog_seen_spatial_1231', 'true');
+        localStorage.setItem('changelog_seen_analytics_1231', 'true');
         setHasUnseenChangelog(false);
         setIsChangelogOpen(false);
     };
@@ -562,6 +573,24 @@ function Home(props) {
             action: () => clickElementByTitle({ titles: ['Toggle markers & polygons visibility', 'Hide markers & polygons', 'Show markers & polygons'] }),
         },
         {
+            id: 'research-analytics',
+            label: 'Research analytics',
+            keywords: ['project statistics', 'distribution', 'trends', 'open data', 'organizations', 'watershed counts', 'topics'],
+            action: openAnalytics,
+        },
+        {
+            id: 'research-timeline',
+            label: 'Research timeline',
+            keywords: ['year', 'play', 'research period', 'dates', 'time range'],
+            action: () => toggleTimeline(true),
+        },
+        {
+            id: 'research-heatmap',
+            label: 'Project density heatmap',
+            keywords: ['density', 'heat map', 'hot spots'],
+            action: () => setHeatmap(true),
+        },
+        {
             id: 'card-toggle-clusters',
             label: 'Cluster nearby projects',
             keywords: ['group markers', 'map clusters', 'group points', 'individual markers'],
@@ -932,6 +961,7 @@ function Home(props) {
     };
 
     const toggleCardContainer = () => {
+        setAnalyticsOpen(false);
         setIsCollapsed(prev => !prev);
     };
 
@@ -969,10 +999,38 @@ function Home(props) {
     const [spatialProjectIds, setSpatialProjectIds] = useState(null);
     const viewer = props.isLoggedIn ? props.email : '';
     useEffect(() => {
+        setTimelineExpanded(false);
+        setHeatmap(false);
+        setAnalyticsOpen(false);
         setSpatialDrawing(false);
         setSpatialArea(null);
         setSpatialProjectIds(null);
     }, [viewer]);
+
+    const toggleTimeline = expanded => {
+        if (expanded && narrowMap) {
+            setAnalyticsOpen(false);
+            setIsCollapsed(true);
+        }
+        setTimelineExpanded(expanded);
+    };
+    const openAnalytics = () => {
+        setSpatialDrawing(false);
+        setIsCollapsed(true);
+        setIsUploadPanelOpen(false);
+        setIsBasemapOpen(false);
+        setIsWatershedPanelOpen(false);
+        setIsCustomLayerPanelOpen(false);
+        setIsSearchModalOpen(false);
+        setIsChatbotOpen(false);
+        setAnalyticsOpen(true);
+    };
+    const auxiliaryPanel = isUploadPanelOpen || isBasemapOpen || isCustomLayerPanelOpen ||
+        isWatershedPanelOpen || (isChatbotOpen && chatbotDisplayMode === 'sidebar');
+    const showAnalytics = analyticsOpen && isCollapsed && !auxiliaryPanel && !spatialDrawing;
+    useEffect(() => {
+        if (!showAnalytics) setAnalyticsOpen(false);
+    }, [showAnalytics]);
 
     const applySpatialArea = useCallback(area => {
         setSpatialDrawing(false);
@@ -1216,7 +1274,15 @@ function Home(props) {
                     <FontAwesomeIcon icon={faClone} />
                 </button>
 
-                {/* GIS Services Button */}
+                {/* Research analytics */}
+                <button type="button"
+                    className={'left-sidebar-analytics-button' + (showAnalytics ? ' active' : '')}
+                    data-onboarding-target="left-sidebar-analytics"
+                    title="Research analytics" aria-label="Research analytics" aria-expanded={showAnalytics}
+                    onClick={showAnalytics ? () => setAnalyticsOpen(false) : openAnalytics}>
+                    <FontAwesomeIcon icon={faChartColumn} />
+                </button>
+
                 <button
                     className={`left-sidebar-gis-button${isUploadPanelOpen ? ' active' : ''}`}
                     data-onboarding-target="left-sidebar-gis"
@@ -1496,7 +1562,10 @@ function Home(props) {
             <Main
                 email={props.email}
                 spatialDrawing={spatialDrawing}
-                spatialProjectIds={spatialArea ? spatialProjectIds : null}
+                spatialProjectIds={spatialProjectIds}
+                analyticsOpen={showAnalytics && !narrowMap}
+                heatmap={heatmap}
+                onHeatmapChange={setHeatmap}
                 filterCondition={filterCondition}
                 setFilterCondition={setFilterCondition}
                 searchCondition={searchCondition}
@@ -1534,11 +1603,18 @@ function Home(props) {
                 onLayers={ensureCustomLayersPanelOpen}
             />
             <Content2
+                analysis={{
+                    open: showAnalytics, onClose: () => setAnalyticsOpen(false),
+                    heatmap, onHeatmapChange: setHeatmap, onShowProjects: ensureCardPanelOpen,
+                    timelineExpanded: timelineExpanded && !(narrowMap && showAnalytics), onToggleTimeline: toggleTimeline,
+                    hidden: spatialDrawing || Boolean(projectId) || (narrowMap && (showAnalytics || !isCollapsed || auxiliaryPanel)),
+                }}
                 spatialArea={spatialArea}
                 onAreaChange={applySpatialArea}
                 onStartAreaSearch={startAreaSearch}
                 onFitArea={() => fitSearchArea(spatialArea)}
                 onSpatialResults={setSpatialProjectIds}
+                isAdmin={props.isAdmin}
                 workspaceEntry={entry}
                 onOpenProject={openProject}
                 filterCondition={filterCondition}

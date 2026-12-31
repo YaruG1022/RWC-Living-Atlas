@@ -1,6 +1,25 @@
 export const PROJECT_STATUSES = ['Planned', 'Ongoing', 'Completed'];
 export const DATA_AVAILABILITY = ['Open data', 'On request', 'Restricted', 'Not available'];
 
+const recordedYear = value => /^[1-9]\d{3}$/.test(String(value ?? '').trim()) ? Number(value) : null;
+
+// Missing endpoints must have the same meaning in search, playback and charts.
+// An end year alone tells us nothing about when a study started.
+export function studyPeriod(research, currentYear = new Date().getFullYear()) {
+    const start = recordedYear(research?.start_year);
+    const end = recordedYear(research?.end_year);
+    if ((!start && !end) || (start && end && start > end)) return null;
+    const from = start || end;
+    const to = end || (research.status === 'Ongoing' ? Math.max(from, currentYear) : from);
+    return { from, to, start };
+}
+
+export function overlapsPeriod(research, from, to, includeUndated = false) {
+    const period = studyPeriod(research);
+    if (!period) return includeUndated;
+    return (!from || period.to >= Number(from)) && (!to || period.from <= Number(to));
+}
+
 const years = ['start_year', 'end_year'];
 const fields = [
     ...years, 'status', 'study_area', 'principal_investigator', 'team',

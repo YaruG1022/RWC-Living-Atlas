@@ -1,6 +1,7 @@
 import { fetchUserPreferences, saveUserPreferences } from './userPreferencesApi';
 import { RESEARCH_SEARCH_FIELDS, researchChips } from './projectFilters';
 import { getSessionToken } from './authSession';
+import { normalizeSpatialArea } from './spatialSearch';
 
 const criteria = [...RESEARCH_SEARCH_FIELDS.map(f => f.key), 'start_year', 'end_year', 'status', 'data_availability'];
 const text = value => typeof value === 'string' ? value.trim() : '';
@@ -10,36 +11,50 @@ function searchRecord(raw) {
     const category = text(raw?.category);
     const tags = Array.isArray(raw?.tags) ? raw.tags.map(text).filter(Boolean) : [];
     const favorites = raw?.favorites === true;
-    const inView = raw?.inView === true;
+    const area = raw?.area == null ? null : normalizeSpatialArea(raw.area);
+    // Never silently turn a damaged spatial search into a worldwide query.
+    if (raw?.area != null && !area) return null;
+    const inView = !area && raw?.inView === true;
     const research = {};
     for (const key of criteria) {
         const value = text(raw?.research?.[key]);
         if (value) research[key] = value;
     }
-    const label = [query, category && 'Category: ' + category, ...tags.map(t => '#' + t), ...researchChips(research).map(chip => chip.label),
+    const label = [area && 'Area · ' + area.label, query, category && 'Category: ' + category, ...tags.map(t => '#' + t), ...researchChips(research).map(chip => chip.label),
         favorites && 'Favorites', inView && 'In current map view'].filter(Boolean).join(' · ');
-    return { id: text(raw?.id), label, query, category, tags, research, favorites, inView };
+    return { id: text(raw?.id), label, query, category, tags, research, favorites, inView, ...(area && { area }) };
+}
+
+function storeSearches(email, searches) {
+    // Keep the exact boundary without feature attributes, source URLs or
+    // project records. Circles are reconstructed from the centre and distance.
+    const workspaceSearches = searches.map(item => {
+        if (item.area?.kind !== 'radius') return item;
+        const { kind, label, center, radiusKm } = item.area;
+        return { ...item, area: { kind, label, center, radiusKm } };
+    });
+    return saveUserPreferences(email, { workspaceSearches });
 }
 
 export async function loadSearches(email) {
     const { workspaceSearches } = await fetchUserPreferences(email);
-    return Array.isArray(workspaceSearches) ? workspaceSearches.map(searchRecord).filter(item => item.id && item.label) : [];
+    return Array.isArray(workspaceSearches) ? workspaceSearches.map(searchRecord).filter(item => item?.id && item.label) : [];
 }
 
 export async function saveSearch(email, input) {
     const item = searchRecord(input);
-    if (!item.label) throw new Error('No search criteria');
+    if (!item?.label) throw new Error('Invalid search criteria');
     const existing = await loadSearches(email);
     const match = existing.find(other => JSON.stringify({ ...other, id: '' }) === JSON.stringify(item));
     if (match) return match;
     item.id = crypto.randomUUID();
-    await saveUserPreferences(email, { workspaceSearches: [item, ...existing] });
+    await storeSearches(email, [item, ...existing]);
     return item;
 }
 
 export async function removeSearch(email, id) {
     const remaining = (await loadSearches(email)).filter(row => row.id !== id);
-    await saveUserPreferences(email, { workspaceSearches: remaining });
+    await storeSearches(email, remaining);
     return remaining;
 }
 

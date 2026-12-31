@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState, useId } from 'react';
 import mapboxgl from 'mapbox-gl';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faTimes, faLocationCrosshairs, faTrash, faSpinner, faQuestion, faPlay, faChevronDown } from '@fortawesome/free-solid-svg-icons';
+import { faTimes, faLocationCrosshairs, faTrash, faSpinner, faQuestion, faPlay, faChevronDown, faMagnifyingGlassLocation } from '@fortawesome/free-solid-svg-icons';
 import './WatershedPanel.css';
 import PolygonDrawingModal from './PolygonDrawingModal';
 import { saveCustomLayer } from './arcgisServicesDb';
 import { basinFeatureCollection, basinPolygonVertices } from './watershedGeometry';
+import { makeSpatialArea } from './spatialSearch';
 import WatershedPanelOnboarding from './OnboardingWatershedPanel';
 
 // USGS SS-Delineate service (same API the streamstats.usgs.gov site uses; CORS-enabled).
@@ -62,7 +63,7 @@ function pourPointCoordinates(geojson) {
         ? { lng: coordinates[0], lat: coordinates[1] } : null;
 }
 
-export default function WatershedPanel({ isOpen, onClose, splitBottom = false, mapInstance, isLoggedIn, userEmail, onCustomLayerSaved }) {
+export default function WatershedPanel({ isOpen, onClose, splitBottom = false, mapInstance, isLoggedIn, userEmail, onCustomLayerSaved, onSearchArea }) {
     const [stateCode, setStateCode] = useState('WA');
     const [isArmed, setIsArmed] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
@@ -400,6 +401,19 @@ export default function WatershedPanel({ isOpen, onClose, splitBottom = false, m
         setSaveError('');
     };
 
+    const findProjects = () => {
+        const area = makeSpatialArea('watershed', basinName, basinData);
+        if (!area) {
+            setSaveError('No usable basin boundary. Delineate the watershed again.');
+            return;
+        }
+        setIsArmed(false);
+        setIsSaveMenuOpen(false);
+        setSaveError('');
+        pointPopupRef.current?.remove();
+        onSearchArea(area);
+    };
+
     const canSave = () => {
         setSaveError('');
         setSaveMessage('');
@@ -583,6 +597,10 @@ export default function WatershedPanel({ isOpen, onClose, splitBottom = false, m
                                 <span>Basin name</span>
                                 <input value={basinName} onChange={e => setBasinName(e.target.value)} disabled={isSaving} />
                             </label>
+                            {onSearchArea && <button type="button" className="watershed-search-projects"
+                                disabled={isSaving || !basinData} onClick={findProjects}>
+                                <FontAwesomeIcon icon={faMagnifyingGlassLocation} /> Find projects in this watershed
+                            </button>}
                             <div className="watershed-panel-result-actions">
                                 <button ref={saveTriggerRef} className="watershed-panel-arm-btn watershed-panel-save-trigger"
                                     title="Save watershed" aria-label="Save watershed" aria-haspopup="menu"

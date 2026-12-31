@@ -15,6 +15,9 @@ function Main(props) {
     return (
         <main data-testid="test-main">
             <Content1
+                email={props.email}
+                spatialDrawing={props.spatialDrawing}
+                spatialProjectIds={props.spatialProjectIds}
                 boundCondition={props.boundCondition}
                 setboundCondition={props.setboundCondition}
 

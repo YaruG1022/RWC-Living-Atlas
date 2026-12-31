@@ -21,6 +21,10 @@
 }
 
 /* ── Handle: pill that peeks from right edge ─────────────── */
+/* A translated, collapsed handle must not block the map under its empty wrapper. */
+.chatbot-widget--floating:not(.chatbot-widget--open) { pointer-events: none; }
+.chatbot-widget--floating .chatbot-widget__handle { pointer-events: auto; }
+
 .chatbot-widget__handle {
   display: flex;
   align-items: center;

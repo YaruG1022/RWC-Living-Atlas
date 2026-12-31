@@ -1,5 +1,5 @@
 import { showAppAlert } from './appDialogs';
-import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import './Content2.css';
 import './Sidebars.css';
@@ -13,6 +13,7 @@ import CardPanelOnboarding from './OnboardingCardPanel';
 import useProjectResults from './useProjectResults';
 import { projectInView } from './projectInView';
 import { researchMatcher } from './projectFilters';
+import { spatialMatcher } from './spatialSearch';
 import ProjectFilterChips, { activeFilters } from './ProjectFilterChips';
 import { formatResearchPeriod } from './projectResearch';
 import { parseTags } from './CardTags';
@@ -20,9 +21,13 @@ import { curLocationCoordinates, searchLocationCoordinates } from './Content1.js
 import api from './api.js';
 import { getSessionToken } from './authSession';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faAngleDoubleLeft, faAngleDoubleRight, faHeart, faSearch, faTimes, faPlus, faMapMarkerAlt, faList, faGrip, faRightLeft, faThumbtack, faEllipsisV, faQuestion, faPlay } from '@fortawesome/free-solid-svg-icons';
+import { faDrawPolygon, faExpand, faAngleDoubleLeft, faAngleDoubleRight, faHeart, faSearch, faTimes, faPlus, faMapMarkerAlt, faList, faGrip, faRightLeft, faThumbtack, faEllipsisV, faQuestion, faPlay } from '@fortawesome/free-solid-svg-icons';
+
+const EMPTY_PROJECT_IDS = new Set();
 
 function Content2(props) {
+    const { spatialArea, onAreaChange, onSpatialResults } = props;
+    const insideArea = useMemo(() => spatialMatcher(spatialArea || null), [spatialArea]);
     const { setCardPanelWidth, cardPanelSide, setCardPanelSide, onCardListViewChange, onOpenProject } = props;
     const isOnLeft = cardPanelSide === 'left';
     const bothOnLeft = isOnLeft && !props.isCollapsed && props.isUploadPanelOpen;
@@ -228,12 +233,16 @@ function Content2(props) {
             setSearchCondition(entry.query);
             setResearchFilters(entry.research);
             setShowFavoritesOnly(entry.favorites);
-            setShowOnlyInView(entry.inView);
+            setShowOnlyInView(entry.inView && !entry.area);
+            if (entry.area) onAreaChange?.(entry.area);
         }).catch(() => {
             if (current) showAppAlert('Could not load your saved search. Try again from My Workspace.');
         }).finally(() => { if (current) setRestoring(false); });
         return () => { current = false; };
-    }, [restoreId, viewerEmail, setFilterCondition, setCategoryConditionCondition, setSearchCondition]);
+    }, [restoreId, viewerEmail, setFilterCondition, setCategoryConditionCondition, setSearchCondition, onAreaChange]);
+    useEffect(() => {
+        if (spatialArea) setShowOnlyInView(false);
+    }, [spatialArea]);
     const matchesResearch = useMemo(() => researchMatcher(researchFilters), [researchFilters]);
     const { cards, failed, loading, reload } = useProjectResults(viewer, props);
     const PINNED_CARDS_STORAGE_KEY = 'pinned_card_ids';
@@ -296,6 +305,7 @@ function Content2(props) {
     };
 
     const clearAllFilters = () => {
+        if (spatialArea) onAreaChange(null);
         handleCardSearchClear();
         props.setCategoryConditionCondition?.('');
         props.setFilterCondition?.('');
@@ -436,28 +446,37 @@ function Content2(props) {
         activeTagFilters, onTagFiltersChange: tags => props.setFilterCondition?.(tags.join(',')),
     };
     const chips = [
+        spatialArea && { key: 'area', label: 'Area · ' + spatialArea.label, remove: () => onAreaChange(null) },
         props.searchCondition && { key: 'search', label: '“' + props.searchCondition + '”', remove: handleCardSearchClear },
         ...activeFilters(filterControls),
-        showOnlyInView && { key: 'scope', label: 'In view', remove: toggleViewScope },
+        !spatialArea && showOnlyInView && { key: 'scope', label: 'In view', remove: toggleViewScope },
     ].filter(Boolean);
     const hasCriteria = chips.length > 0;
     const matches = useMemo(() => cards.filter(card => {
         if (props.CategoryCondition && card.category?.toLowerCase() !== props.CategoryCondition.toLowerCase()) return false;
         if (showFavoritesOnly && !bookmarkedCardIDs.has(card.cardID)) return false;
         if (!matchesResearch(card)) return false;
+        if (spatialArea && !insideArea(card)) return false;
         if (!activeTagFilters.length) return true;
         const tags = parseTags(card.tags).map(tag => tag.toLowerCase());
         return activeTagFilters.every(tag => tags.includes(tag.toLowerCase()));
-    }), [cards, activeTagFilters, props.CategoryCondition, showFavoritesOnly, bookmarkedCardIDs, matchesResearch]);
-    const displayedCards = useMemo(() => showOnlyInView
+    }), [cards, activeTagFilters, props.CategoryCondition, showFavoritesOnly, bookmarkedCardIDs, matchesResearch, spatialArea, insideArea]);
+    const displayedCards = useMemo(() => showOnlyInView && !spatialArea
         ? matches.filter(card => projectInView(card, props.boundCondition)) : matches,
-    [matches, showOnlyInView, props.boundCondition]);
+    [matches, showOnlyInView, props.boundCondition, spatialArea]);
     const loadingProjects = loading || (!failed && props.isLoggedIn && !bookmarksLoaded);
     const cannotLoad = failed || (bookmarksFailed && showFavoritesOnly);
+    // A fixed search area replaces the moving viewport. Send only IDs from
+    // this account's filtered response, never project details saved in a search.
+    useLayoutEffect(() => {
+        if (!spatialArea) return;
+        onSpatialResults?.(loadingProjects || cannotLoad || restoring || !displayedCards.length
+            ? EMPTY_PROJECT_IDS : new Set(displayedCards.map(card => String(card.cardID))));
+    }, [spatialArea, onSpatialResults, displayedCards, loadingProjects, cannotLoad, restoring]);
     const resultCount = displayedCards.length;
     const outsideView = showOnlyInView && matches.length > 0 && !resultCount;
     const onlyFavorites = showFavoritesOnly && !bookmarkedCardIDs.size;
-    const scopeSubtitle = showOnlyInView ? 'in view' : hasCriteria ? (resultCount === 1 ? 'match' : 'matches') : 'total';
+    const scopeSubtitle = spatialArea ? 'in area' : showOnlyInView ? 'in view' : hasCriteria ? (resultCount === 1 ? 'match' : 'matches') : 'total';
     const scopeButtonLabel = showOnlyInView ? 'In View' : 'All Projects';
     const scopeButtonTitle = showOnlyInView
         ? 'Showing projects in the current map area. Search everywhere instead.'
@@ -510,7 +529,7 @@ function Content2(props) {
         if (cardContainerRef.current) {
             cardContainerRef.current.scrollTop = 0;
         }
-    }, [props.searchCondition, researchFilters, showFavoritesOnly, showOnlyInView]);
+    }, [props.searchCondition, researchFilters, showFavoritesOnly, showOnlyInView, spatialArea]);
 
     useEffect(() => {
         // Map markers and layer popups can refer to projects outside the list.
@@ -633,7 +652,19 @@ function Content2(props) {
                                 }}
                             />
 
-                            <button
+                            <button type="button" className="card-toolbar-button card-search-area"
+                                data-onboarding-target="card-search-area" aria-pressed={Boolean(spatialArea)}
+                                title="Search projects by area" aria-label="Search projects by area"
+                                onClick={() => {
+                                    if (cardSearchKeyword.trim() !== (props.searchCondition || '')) handleCardSearch();
+                                    props.onStartAreaSearch?.();
+                                }}>
+                                <FontAwesomeIcon icon={faDrawPolygon} /> Area
+                            </button>
+                            {spatialArea ? <button type="button" className="card-toolbar-button"
+                                onClick={props.onFitArea} title="Zoom to the search area">
+                                <FontAwesomeIcon icon={faExpand} /> Fit area
+                            </button> : <button
                                 type="button"
                                 className={`card-toolbar-button card-toolbar-button--scope ${showOnlyInView ? 'in-view' : 'all-cards'}`}
                                 aria-pressed={showOnlyInView}
@@ -642,7 +673,7 @@ function Content2(props) {
                                 aria-label={scopeButtonLabel}
                             >
                                 {showOnlyInView ? 'In View' : 'All'}
-                            </button>
+                            </button>}
 
                             <button
                                 type="button"
@@ -702,10 +733,10 @@ function Content2(props) {
                     {hasCriteria && <>
                         <ProjectFilterChips chips={chips} />
                         <div className="card-panel-scope-note">
-                            <span>Map markers stay unchanged.</span>
+                            <span>{spatialArea ? 'Map shows matching projects.' : 'Map markers stay unchanged.'}</span>
                             {viewerEmail && <SaveSearchButton email={viewerEmail} key={JSON.stringify(chips.map(item => item.label))}
                                 criteria={{ query: props.searchCondition, category: props.CategoryCondition, tags: activeTagFilters,
-                                    favorites: showFavoritesOnly, inView: showOnlyInView, research: researchFilters }} />}
+                                    favorites: showFavoritesOnly, inView: showOnlyInView && !spatialArea, research: researchFilters, area: spatialArea }} />}
                             <button type="button" onClick={clearAllFilters}>Clear all</button>
                         </div>
                     </>}
@@ -867,6 +898,14 @@ function Content2(props) {
                                 <h3>{failed ? 'Could not load projects' : 'Could not load favorites'}</h3>
                                 <p>Check your connection and try again. Your search is still here.</p>
                                 <button type="button" onClick={failed ? reload : () => setBookmarkRetry(value => value + 1)}>Try again</button>
+                            </>
+                        ) : spatialArea && !onlyFavorites ? (
+                            <>
+                                <FontAwesomeIcon icon={faDrawPolygon} />
+                                <h3>No matching projects in this area</h3>
+                                <p>Try a different area or remove the area to keep your other filters.</p>
+                                <button type="button" onClick={props.onStartAreaSearch}>Change area</button>
+                                <button type="button" onClick={() => onAreaChange(null)}>Remove area</button>
                             </>
                         ) : outsideView ? (
                             <>

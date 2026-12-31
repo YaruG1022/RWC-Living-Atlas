@@ -17,7 +17,7 @@ export function setCardLocationEditing(cardID, active) {
     window.dispatchEvent(new CustomEvent(CARD_LOCATION_EDIT_EVENT, { detail: { cardID: id, active } }));
 }
 
-export function syncCardLocationEditing(map, markers, markersVisible = true) {
+export function syncCardLocationEditing(map, markers, markersVisible = true, spatialIds = null) {
     markers.forEach(marker => {
         const element = marker.getElement();
         if (!element) return;
@@ -29,12 +29,12 @@ export function syncCardLocationEditing(map, markers, markersVisible = true) {
     (map.getStyle()?.layers || []).forEach(layer => {
         const match = /^card-(?:polygon-(?:fill|line|hover)|image-(?:layer|outline|hover|hit))-(\d+)(?:-(?:solid|dashed|dotted|dashdot))?$/.exec(layer.id);
         if (!match) return;
-        if (isCardLocationEditing(match[1])) {
+        if (!markersVisible || isCardLocationEditing(match[1]) || (spatialIds && !spatialIds.has(match[1]))) {
             const visibility = map.getLayoutProperty(layer.id, 'visibility') || 'visible';
             if (!previous.has(layer.id)) previous.set(layer.id, visibility);
             if (visibility !== 'none') map.setLayoutProperty(layer.id, 'visibility', 'none');
         } else if (previous.has(layer.id)) {
-            const visibility = markersVisible ? previous.get(layer.id) : 'none';
+            const visibility = previous.get(layer.id);
             previous.delete(layer.id); // Delete before a style event can re-enter this function.
             map.setLayoutProperty(layer.id, 'visibility', visibility);
         }

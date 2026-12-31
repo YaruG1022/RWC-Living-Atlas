@@ -148,7 +148,8 @@ PUBLIC_BASEMAPS.forEach(({ id, label, description, tiles, service, attribution, 
 const rasterBasemapSources = new Set(PUBLIC_BASEMAPS.map(({ id }) => id));
 
 function isOverlaySource(id) {
-    return id && !id.startsWith('mapbox') && !id.startsWith('composite') && !rasterBasemapSources.has(id);
+    // SpatialSearchTool restores only the current selection after style.load.
+    return id && id !== 'atlas-search-area' && !id.startsWith('mapbox') && !id.startsWith('composite') && !rasterBasemapSources.has(id);
 }
 
 function getAccessToken() {

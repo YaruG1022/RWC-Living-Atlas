@@ -21,7 +21,8 @@ import { useLayerContextMenu, LayerContextMenuPopup } from './LayerContextMenu';
 import { ServiceInfoModal, LayerInfoModal } from './ArcgisInfoModals';
 import './CustomLayersPanel.css';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faTimes, faSearch, faFolderPlus, faChevronUp, faChevronDown, faQuestion, faEllipsisV, faPlay, faEye } from '@fortawesome/free-solid-svg-icons';
+import { faTimes, faSearch, faFolderPlus, faChevronUp, faChevronDown, faQuestion, faEllipsisV, faPlay, faEye, faMagnifyingGlassLocation, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { loadLayerArea } from './layerSearchArea';
 import CustomLayerUploadButton from './CustomLayerUploadButton';
 import { readCustomLayerFile, uploadedGeojsonBounds, UPLOAD_FORMATS } from './customLayerUpload';
 import { faFolder } from '@fortawesome/free-regular-svg-icons';
@@ -71,6 +72,7 @@ async function migrateLegacyUploadedLayers(userEmail) {
 function CustomLayersPanel({
     isOpen,
     onClose,
+    onSearchArea,
     splitBottom = false,
     mapInstance,
     refreshKey = 0,
@@ -81,6 +83,44 @@ function CustomLayersPanel({
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState(null);
     const [reloadAttempt, setReloadAttempt] = useState(0);
+    const areaRequest = useRef(null);
+    const [searchingLayer, setSearchingLayer] = useState(null);
+    useEffect(() => {
+        setSearchingLayer(null);
+        return () => areaRequest.current?.abort();
+    }, [isOpen, userEmail, refreshKey]);
+
+    const renderAreaButton = (service, layer) => {
+        if (!onSearchArea || (layer ? service.type !== 'MapServer' || layer.geometryType !== 'esriGeometryPolygon'
+            : service.type !== 'uploaded')) return null;
+        const key = service.key + ':' + (layer?.id ?? '');
+        const busy = searchingLayer === key;
+        const label = 'Find projects in ' + (layer?.name || service.label);
+        const search = async event => {
+            event.stopPropagation();
+            areaRequest.current?.abort();
+            const request = new AbortController();
+            areaRequest.current = request;
+            setSearchingLayer(key);
+            try {
+                const { area, message } = await loadLayerArea(service, layer, userEmail, request.signal);
+                if (request.signal.aborted) return;
+                if (area) onSearchArea(area);
+                else showAppAlert(message, { title: 'Search by area' });
+            } catch {
+                if (!request.signal.aborted) showAppAlert('Could not load the layer boundary. Try again or draw an area on the map.', { title: 'Search by area' });
+            } finally {
+                if (!request.signal.aborted) {
+                    areaRequest.current = null;
+                    setSearchingLayer(null);
+                }
+            }
+        };
+        return <button type="button" className="custom-layers-service-row-action-btn layer-area-search"
+            onClick={search} disabled={busy} aria-busy={busy} aria-label={label} title={label}>
+            <FontAwesomeIcon icon={busy ? faSpinner : faMagnifyingGlassLocation} spin={busy} />
+        </button>;
+    };
     const [dbFolders, setDbFolders] = useState([]); // user-created folders from DB
 
     // Per-service state
@@ -1524,6 +1564,7 @@ function CustomLayersPanel({
             onGroupCheckbox={handleGroupLayerCheckbox}
             onSublayerCheckbox={handleSublayerCheckbox}
             onContextMenu={handleContextMenu}
+            renderLayerAction={layer => renderAreaButton(service, layer)}
             depth={depth}
             onLayerDragStart={handleLayerDragStart}
             onLayerDragOver={handleLayerDragOver}
@@ -1610,6 +1651,9 @@ function CustomLayersPanel({
                 )}
 
                 {/* Opacity slider */}
+                {onSearchArea && customServices.length > 0 && (
+                    <p className="layer-search-hint">Use <FontAwesomeIcon icon={faMagnifyingGlassLocation} /> on a polygon layer to find projects in it.</p>
+                )}
                 <div className="upload-panel-opacity-slider-row" data-onboarding-target="custom-layers-opacity-slider">
                     <label>Layer Opacity:</label>
                     <input
@@ -1900,6 +1944,7 @@ function CustomLayersPanel({
                                                                 {service.state.substring(0, 2).toUpperCase()}
                                                             </span>
                                                         )}
+                                                        {renderAreaButton(service)}
                                                         <button
                                                             className="custom-layers-service-row-action-btn"
                                                             data-onboarding-target="custom-layers-service-info-button"

@@ -159,6 +159,11 @@ export const guiReleases = [
                     'Use the flame to show relative project density. Each project shares its weight across its sites. Switch back to markers to open project details.',
                 ],
             },
+        ],
+    },
+    {
+        date: '12/25/2026',
+        groups: [
             {
                 title: 'Project Search by Area',
                 items: [

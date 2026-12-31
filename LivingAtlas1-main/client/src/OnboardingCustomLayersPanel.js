@@ -24,7 +24,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="custom-layers-service-row"]',
         title: 'Services',
-        description: 'Open a folder to see its saved services. Click a service row to expand its layers.',
+        description: 'Open a folder to see its saved services. Expand a service to see its layers. Use the map search icon on a polygon layer or upload to find projects across all its polygons.',
         placement: 'right',
     },
     {

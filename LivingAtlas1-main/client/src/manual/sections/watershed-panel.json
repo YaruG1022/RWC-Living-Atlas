@@ -254,7 +254,7 @@
           "content": [
             {
               "type": "text",
-              "text": "On success, the map draws and zooms to the basin, and moves the same point to the returned StreamStats location when available. Coordinates stay in the map popup rather than a result block in the panel. Click the point to reopen its popup after closing it. The panel shows Basin name and the Save menu."
+              "text": "On success, the map draws and zooms to the basin, and moves the same point to the returned StreamStats location when available. Coordinates stay in the map popup rather than a result block in the panel. Click the point to reopen its popup after closing it. Select Find projects in this watershed to open Projects and filter the map and list. Guests can search without saving. Interior holes are excluded. Remove the Area filter to end the search. Use Clear result from map separately to remove the temporary basin. The panel also shows Basin name and the Save menu."
             }
           ]
         }

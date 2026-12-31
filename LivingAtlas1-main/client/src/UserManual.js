@@ -6,6 +6,7 @@ import {
   faPlus,
   faSort,
   faFilter,
+  faCircleNodes,
   faThumbtack,
   faSearch,
   faTimes,
@@ -761,6 +762,9 @@ function UserManual() {
                   <span>Filter</span>
                 </button>
               </div>
+              <button type="button" className="card-toolbar-button card-search-area">
+                <FontAwesomeIcon icon={faDrawPolygon} /> Area
+              </button>
               <button type="button" className="card-toolbar-button card-toolbar-button--scope all-cards" title="Scope" aria-label="All Projects">
                 All
               </button>
@@ -857,6 +861,17 @@ function UserManual() {
             <div className="um-feature-info">
               <p className="um-feature-title"><ManualText sectionId="toolbar" blockId="toolbar-012" onNavigate={navTo} /></p>
               <p className="um-feature-desc"><ManualText sectionId="toolbar" blockId="toolbar-013" onNavigate={navTo} /></p>
+            </div>
+          </div>
+
+          <div className="um-feature-row">
+            <div className="um-feature-demo" data-manual-example="toolbar-example-area">
+              <span className="card-toolbar-button card-search-area" aria-hidden="true"><FontAwesomeIcon icon={faDrawPolygon} /> Area</span>
+            </div>
+            <div className="um-feature-info">
+              <p className="um-feature-title"><ManualText sectionId="toolbar" blockId="toolbar-area-title" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="toolbar" blockId="toolbar-area-draw" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="toolbar" blockId="toolbar-area-results" onNavigate={navTo} /></p>
             </div>
           </div>
 
@@ -3289,6 +3304,8 @@ function UserManual() {
             <div className="um-feature-info">
               <p className="um-feature-title"><ManualText sectionId="map-controls" blockId="map-controls-016" onNavigate={navTo} /></p>
               <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-017" onNavigate={navTo} /></p>
+              <p className="um-feature-title"><FontAwesomeIcon icon={faCircleNodes} /> <ManualText sectionId="map-controls" blockId="map-controls-cluster-title" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-cluster" onNavigate={navTo} /></p>
             </div>
           </div>
 

@@ -178,6 +178,12 @@ const STEP_DEFINITIONS = [
         placement: 'left',
     },
     {
+        selector: '[data-onboarding-target="map-control-clusters"]',
+        title: 'Cluster nearby projects',
+        description: 'Choose a number on the map to see nearby projects. Open a title or choose Zoom in. Use the connected dots to switch between groups and individual points.',
+        placement: 'left',
+    },
+    {
         selector: '[data-onboarding-target="map-control-reset-view"]',
         title: 'Reset Map View',
         description: 'The inward-arrow icon returns to the default Pacific Northwest overview, restoring center and zoom. It differs from the compass, which only resets bearing to north.',

@@ -244,7 +244,38 @@
         },
         {
           "type": "text",
-          "text": ". A project qualifies when a site falls inside the map or its study area overlaps the map. The count changes as you pan or zoom. Filters affect the list only. Markers stay on the map."
+          "text": ". A project qualifies when a site falls inside the map or its study area overlaps the map. The count changes as you pan or zoom. In All and In View, filters change only the list. Use Area to filter map markers too."
+        }
+      ]
+    },
+    {
+      "id": "toolbar-area-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Search by area"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "toolbar-area-draw",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Select Area beside Filter. For Rectangle, click two opposite corners. For Polygon, click at least three points around the boundary. For Radius, choose a center and enter a distance in kilometers or click the edge. Use Coordinates to enter latitude and longitude. Select Search projects to apply the boundary. You can also choose Watershed or My layers to use an existing boundary."
+        }
+      ]
+    },
+    {
+      "id": "toolbar-area-results",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "A project matches when a site falls inside or on the boundary, or its polygon or image footprint touches or overlaps the area. The map and list show the same matching projects, including any keywords and filters. Panning keeps the area fixed. Fit area returns to the boundary. When Projects is closed, select the Area label on the map to reopen results. Select × to remove just the boundary."
         }
       ]
     },
@@ -373,7 +404,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Sign in and apply keywords or filters. Select Save search next to Clear all, then look for Saved to workspace. In My Workspace, open Saved searches and select the entry to see current matches. In View uses your current map area when you run the search again."
+          "text": "Sign in and apply keywords or filters. Select Save search next to Clear all, then look for Saved to workspace. In My Workspace, open Saved searches and select the entry to see current matches. In View uses your current map area when you run the search again. Area keeps a copy of the original boundary, even if the source layer later changes."
         }
       ]
     },
@@ -430,6 +461,11 @@
       "id": "toolbar-example-06",
       "kind": "react-demo",
       "caption": "Interactive example 6"
+    },
+    {
+      "id": "toolbar-example-area",
+      "kind": "react-demo",
+      "caption": "Find projects within a fixed area."
     },
     {
       "id": "toolbar-example-07",

@@ -30,7 +30,7 @@ const STEPS = [
     {
         selector: '[data-onboarding-target="watershed-results"]',
         title: 'Review the Result',
-        description: 'Success draws the basin, moves the point to the returned StreamStats location, and zooms to the basin. View coordinates in the point popup on the map. The Save menu appears with the result; log in before choosing either option.',
+        description: 'Success draws the basin, moves the point to the returned StreamStats location, and zooms to the basin. View coordinates in the point popup on the map. Choose Find projects in this watershed to see matching projects, even as a guest. Sign in to save a basin.',
     },
     {
         selector: '[data-onboarding-target="watershed-save"]',

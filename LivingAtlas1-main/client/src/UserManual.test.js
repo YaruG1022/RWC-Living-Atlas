@@ -138,6 +138,8 @@ test('the advanced search example changes only sample filters and explains how a
   render(<UserManual />);
   expect(screen.getByText(/overlap the selected years/)).toBeVisible();
   expect(screen.getByText(/In View uses your current map area/)).toBeVisible();
+  expect(screen.getByText(/two opposite corners/)).toBeVisible();
+  expect(screen.getByText(/Fit area returns/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Save search' }));
   expect(screen.getByRole('button', { name: 'Saved in this example' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Remove Years · 2019–2024' }));

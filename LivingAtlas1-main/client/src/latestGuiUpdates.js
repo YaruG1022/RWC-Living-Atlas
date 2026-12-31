@@ -146,6 +146,19 @@ export const guiReleases = [
         date: '12/31/2026',
         groups: [
             {
+                title: 'Project Search by Area',
+                items: [
+                    'In Projects, choose Area to draw a rectangle or polygon, or set a radius around a location. You can also search a delineated watershed or a polygon layer in Custom Layers.',
+                    'Combine a fixed boundary with keywords and filters. The map and list show matching projects together. Save the boundary and filters in My Workspace to run the search again.',
+                ],
+            },
+            {
+                title: 'Map Marker Clusters',
+                items: [
+                    'Nearby project markers now share a number. Select it to open a project or zoom in. Use the connected dots below the eye icon to switch grouping on or off.',
+                ],
+            },
+            {
                 title: 'Drafts in My Workspace',
                 items: [
                     'Save multiple project drafts to your account. Choose My Workspace → Drafts → Continue on any device. Only you can open your drafts.',

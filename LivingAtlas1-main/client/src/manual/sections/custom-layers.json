@@ -23,7 +23,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The Custom Layers Panel is your personal library of saved map layers. Add ArcGIS services here from the ArcGIS Upload Panel, or upload GIS ZIP data (File Geodatabase or Shapefile) and StreamStats data (GeoJSON, KML, or Shapefile ZIP) directly. Organize layers into folders, reorder them by dragging, and pin items to auto-load every time you open the panel. Login is required to use this panel."
+          "text": "The Custom Layers Panel is your personal library of saved map layers. Add ArcGIS services here from the ArcGIS Upload Panel, or upload GIS ZIP data (File Geodatabase or Shapefile) and StreamStats data (GeoJSON, KML, or Shapefile ZIP) directly. Organize layers into folders, reorder them by dragging, and pin items to auto-load every time you open the panel. Login is required to use this panel. To find projects, open a folder and select the map search icon beside an upload or an ArcGIS polygon layer. The search uses all polygons in that layer, including hidden ones, and ignores points and lines. If a service returns an incomplete boundary, upload a smaller polygon layer or use Projects → Area."
         }
       ]
     },

@@ -126,6 +126,7 @@ test('workspace and project guides explain activity, research access and visibil
   expect(screen.getByText(/choose Unfollow/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Manage team' })).toBeDisabled();
   expect(screen.getByText(/15 research fields/)).toBeVisible();
+  expect(screen.getByText(/A Project editor can also choose Edit project details/)).toBeVisible();
   expect(screen.getByText(/Reload latest/)).toBeVisible();
   expect(screen.getByText(/Saving as Private ends all follows/)).toBeVisible();
 });
@@ -157,9 +158,10 @@ test('creation guide lets researchers try study years without changing a project
   const save = jest.spyOn(api, 'post');
   const draft = jest.spyOn(Storage.prototype, 'setItem');
   render(<UserManual />);
-  expect(screen.getByText(/limit viewing to yourself and Atlas administrators/)).toBeVisible();
+  expect(screen.getByText(/Choose Private to limit viewing to yourself and administrators/)).toBeVisible();
+  expect(screen.getByText(/Choose Team only to include accepted team members/)).toBeVisible();
   expect(screen.getByText(/actual study period/)).toBeVisible();
-  expect(screen.getByText(/Choose Resume draft in My Workspace/)).toBeVisible();
+  expect(screen.getByText(/Open My Workspace → Drafts and select Continue/)).toBeVisible();
   fireEvent.click(screen.getByText('Research details'));
   expect(screen.getByLabelText('Project status')).toHaveValue('Completed');
   const startYear = screen.getByLabelText('Start year');

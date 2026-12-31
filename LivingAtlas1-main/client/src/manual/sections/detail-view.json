@@ -3,7 +3,7 @@
   "id": "detail-view",
   "title": "Project Detail View",
   "navigationLabel": "Project Detail View",
-  "summary": "Share, cite and follow projects, invite research editors, and manage visibility, comments, files and layers.",
+  "summary": "Share, cite and follow projects, manage team roles, and manage visibility, comments, files and layers.",
   "manualPath": "/user-manual?section=detail-view",
   "blocks": [
     {
@@ -88,7 +88,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Work with research editors"
+          "text": "Manage your project team"
         }
       ]
     },
@@ -98,7 +98,7 @@
       "content": [
         {
           "type": "text",
-          "text": "As the creator of a public project, choose Manage team. Enter an active member’s exact Atlas username and choose Invite. Use Withdraw to cancel a pending invitation or Remove to end an editor’s access. Naming someone in Research team alone grants no access."
+          "text": "On your Public or Team only project, choose Manage team. Enter the exact Atlas username, select a role and choose Invite. Change the role beside a name and confirm Change role. Use Withdraw to cancel a pending invitation or Remove to end membership. Listing someone in Research team does not grant access."
         }
       ]
     },
@@ -108,7 +108,7 @@
       "content": [
         {
           "type": "text",
-          "text": "To respond, open Invitations in My Workspace or choose Review invitation on the project. Select Accept or Decline. Accepting lets you use Edit research to change the 15 research fields, including study dates, methods and data availability. Choose Save research when finished. This role grants no control over visibility, files, map locations, team membership or deletion."
+          "text": "Open My Workspace → Invitations and choose Accept or Decline. A Viewer can read the project. A Research editor can choose Edit research to change the 15 research fields, then Save research. A Project editor can also choose Edit project details to update the title, author, contact email, organization, funding and description. None of these roles allows changing visibility, files, map locations or the team, or deleting the project."
         }
       ]
     },
@@ -118,7 +118,7 @@
       "content": [
         {
           "type": "text",
-          "text": "If another person updates the project before you save, copy your unsaved changes first. Choose Reload latest and confirm to replace your edits with the current version. Review the changes, reapply your edits and choose Save research."
+          "text": "If another person updates the project before you save, copy your unsaved changes first. Choose Reload latest and confirm to replace your edits with the current version. Review the changes, reapply your edits and save the section again."
         }
       ]
     },
@@ -214,7 +214,7 @@
         },
         {
           "type": "text",
-          "text": " (speech bubbles) — anyone can read a public discussion. Sign in, write up to 2,000 characters and choose Post comment. Newest comments appear first. Use Load older comments to see earlier posts. The project creator and administrators can select the trash icon and confirm Delete comment on a public project. Administrators can read a private discussion. Only the creator can post or remove comments there. Choose Back to project to return. If you have an unposted comment, choose Cancel to keep writing or Discard to leave."
+          "text": " (speech bubbles) — anyone can read a public discussion. Sign in, write up to 2,000 characters and choose Post comment. Newest comments appear first. Use Load older comments to see earlier posts. The project creator and administrators can select the trash icon and confirm Delete comment on a public project. On Team only projects, viewers can read comments, editors can post and the creator can moderate. Administrators can read a private discussion. Only the creator can post or remove comments there. Choose Back to project to return. If you have an unposted comment, choose Cancel to keep writing or Discard to leave."
         },
         {
           "type": "break"
@@ -602,7 +602,7 @@
         },
         {
           "type": "text",
-          "text": " dropdown lets the creator switch between Public and Private."
+          "text": " dropdown lets the creator switch between Public, Team only and Private."
         }
       ]
     },
@@ -952,7 +952,7 @@
         },
         {
           "type": "text",
-          "text": " (visible to everyone) or"
+          "text": " (visible to everyone), Team only (creator, accepted members and administrators) or"
         },
         {
           "type": "text",
@@ -969,7 +969,7 @@
         },
         {
           "type": "text",
-          "text": " (visible to the creator and administrators). This setting covers the location, images, files, comments and linked layers. External links keep their own permissions. Changing visibility cannot recall a copy someone already downloaded. Saving as Private ends all follows, pending invitations and research editing access for collaborators. Making the project public again does not restore them."
+          "text": " (visible to the creator and administrators). This setting covers the location, images, files, comments and linked layers. External links keep their own permissions. Changing visibility cannot recall a copy someone already downloaded. Switching to Team only ends public access and removes followers but keeps members and invitations. Saving as Private ends all follows, cancels invitations and removes team members. Making the project public again does not restore them."
         },
         {
           "type": "break"
@@ -1239,7 +1239,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Anyone can turn on the layers linked to a public project, even when its creator has hidden them on their own map. Each checkbox changes your map only. Layers start hidden. Signed-in choices are saved to your account and visitor choices stay in this browser. Only the creator and administrators can open layers through a private project. Shared uploads stay in their original library. A layer linked to another public project remains available there."
+          "text": "Anyone can turn on the layers linked to a public project, even when its creator has hidden them on their own map. Each checkbox changes your map only. Layers start hidden. Signed-in choices are saved to your account and visitor choices stay in this browser. Accepted members can open layers through Team only projects. Only the creator and administrators can open layers through a private project. Shared uploads stay in their original library. A layer linked to another public project remains available there."
         }
       ]
     }

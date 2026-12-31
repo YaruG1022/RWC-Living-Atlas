@@ -218,7 +218,7 @@
       "content": [
         {
           "type": "text",
-          "text": "My projects lists the studies you created. Select a title to open it. Choose New project to start a study. If you have a draft in this tab, choose Resume draft instead. My layers opens Custom Layers on the map."
+          "text": "My projects lists the studies you created. Select a title to open it. Choose New project to start a study. Open Drafts to continue a project saved to your account or recover edits in this tab. Choose Continue to edit or Delete to remove a saved draft on all devices. My layers opens Custom Layers on the map."
         }
       ]
     },
@@ -238,7 +238,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Open Invitations to accept or decline requests to edit research details. Accepted projects appear under Collaborations. Open a title there and choose Edit research. You can review your own posts under My comments and select a title to return to its discussion."
+          "text": "Open Invitations to review the creator, project title and role. Accept or decline each invitation. For Team only, accept before opening the project. Under Collaborations, select a title to view or edit according to your role. Choose Leave team to give up access. You can review your own posts under My comments and select a title to return to its discussion."
         }
       ]
     },

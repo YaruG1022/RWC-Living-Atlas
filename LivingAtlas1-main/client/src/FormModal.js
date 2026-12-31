@@ -10,7 +10,7 @@ import { IMAGE_ACCEPT, defaultPresentation, galleryFrameAspect, framingStyle, im
 import CardDescriptionEditor from './CardDescriptionEditor';
 import { appendTags, CardTagEditor } from './CardTags';
 import { htmlToPlainText, sanitizeHtml } from './richTextUtils';
-import { emptyProject, readProjectDraft, makeProjectDraft, saveProjectDraft, clearProjectDraft } from './projectDraft';
+import { emptyProject, readProjectDraft, makeProjectDraft, saveProjectDraft, clearProjectDraft, restoreDraft, validDraftId } from './projectDraft';
 import ResearchFields from './ResearchFields';
 import { normalizeResearch, validateResearch } from './projectResearch';
 import PolygonDrawingModal from './PolygonDrawingModal';
@@ -19,7 +19,7 @@ import ArcGISPickerModal from './ArcGISPickerModal';
 import CustomLayerPickerModal from './CustomLayerPickerModal';
 import CreateCardModalOnboarding from './OnboardingCreateCardModal';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faQuestion, faPlay, faPen, faLocationDot, faDrawPolygon, faPaperclip, faLayerGroup, faLink, faLock, faGlobe } from '@fortawesome/free-solid-svg-icons';
+import { faQuestion, faPlay, faPen, faLocationDot, faDrawPolygon, faPaperclip, faLayerGroup, faLink, faLock, faGlobe, faUsers } from '@fortawesome/free-solid-svg-icons';
 import { faCircleCheck, faImage, faImages, faMap } from '@fortawesome/free-regular-svg-icons';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -51,13 +51,44 @@ function FormModal(props) {
         if (active && switchedAccount) onRequestClose?.();
     }, [active, switchedAccount, email, onRequestClose]);
     if (!active || switchedAccount) return null;
+    if (props.draftId) return <OpenSavedDraft key={props.draftId} {...props} />;
     return <ProjectEditor {...props} />;
 }
 
+function OpenSavedDraft(props) {
+    const { draftId, email, onRequestClose } = props;
+    const [local] = useState(() => readProjectDraft(email, draftId));
+    const [initial, setInitial] = useState(local);
+    const [failed, setFailed] = useState(!validDraftId(draftId));
+    useEffect(() => {
+        if (!email || !validDraftId(draftId) || local) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        api.get('/workspace/drafts/' + draftId, { signal, skipRetry: true }).then(({ data }) => {
+            if (signal.aborted) return;
+            const { payload, id, version } = data.draft;
+            const restored = restoreDraft({ ...payload, owner: email, id, version }, email, draftId);
+            if (!restored) throw new Error('Invalid draft');
+            setInitial(restored);
+        }).catch(() => { if (!signal.aborted) setFailed(true); });
+        return () => controller.abort();
+    }, [draftId, email, local]);
+    if (initial) return <ProjectEditor {...props} initialDraft={initial} recovered={Boolean(local)} />;
+    return <Modal isOpen onRequestClose={onRequestClose} contentLabel="Open project draft"
+        className="form-modal form-modal--resume" overlayClassName="form-modal-overlay" ariaHideApp={false}>
+        <p role="status">{failed ? 'Could not open this draft. Refresh My Workspace and try again.' : 'Opening draft…'}</p>
+        <button type="button" className="cancel_button" onClick={onRequestClose}>Close</button>
+    </Modal>;
+}
+
 const ProjectEditor = (props) => {
-    const [savedDraft, setSavedDraft] = useState(() => readProjectDraft(props.email));
+    const initial = props.initialDraft;
+    const [savedDraft, setSavedDraft] = useState(() => initial ? null : readProjectDraft(props.email));
     const [saveFailed, setSaveFailed] = useState(false);
-    const [needsFiles, setNeedsFiles] = useState(false);
+    const [syncError, setSyncError] = useState('');
+    const [conflict, setConflict] = useState(false);
+    const newDraftId = useRef(null);
+    const [needsFiles, setNeedsFiles] = useState(Boolean(initial?.needsFiles));
     const [showErrors, setShowErrors] = useState(false);
     const formRef = useRef(null);
     const choosingDraft = useRef(Boolean(savedDraft));
@@ -73,11 +104,11 @@ const ProjectEditor = (props) => {
     const [isPlacingImageOverlay, setIsPlacingImageOverlay] = useState(false);
     const [isPlacingMultipoint, setIsPlacingMultipoint] = useState(false);
     const [isCreateCardOnboardingOpen, setIsCreateCardOnboardingOpen] = useState(false);
-    const [locationType, setLocationType] = useState('point'); // 'point' (1+ coordinates) | 'polygon' | 'image'
-    const [multiPoints, setMultiPoints] = useState([]); // [{ lat, lng, icon, color, opacity }]
-    const [polygonVertices, setPolygonVertices] = useState([]);
-    const [polygonFillColor, setPolygonFillColor] = useState('#0077c0');
-    const [polygonLineStyle, setPolygonLineStyle] = useState('solid');
+    const [locationType, setLocationType] = useState(initial?.locationType || 'point');
+    const [multiPoints, setMultiPoints] = useState(initial?.multiPoints || []);
+    const [polygonVertices, setPolygonVertices] = useState(initial?.polygonVertices || []);
+    const [polygonFillColor, setPolygonFillColor] = useState(initial?.polygonFillColor || '#0077c0');
+    const [polygonLineStyle, setPolygonLineStyle] = useState(initial?.polygonLineStyle || 'solid');
     const isModalOpen = props.isOpen;
     const lastPointToolSignalRef = useRef(null);
     const shouldCloseOnPointCancelRef = useRef(false);
@@ -154,8 +185,10 @@ const ProjectEditor = (props) => {
         }
     }, [isCreateCardModalVisible, isCreateCardOnboardingOpen]);
 
-    const [formData, setFormData] = useState(() => emptyProject(props.email));
-    const [research, setResearch] = useState({});
+    const [formData, setFormData] = useState(() => initial
+        ? { ...initial.formData, description: sanitizeHtml(initial.formData.description) }
+        : emptyProject(props.email));
+    const [research, setResearch] = useState(initial?.research || {});
     const researchRef = useRef(null);
     const [draftOwner, setDraftOwner] = useState(props.email);
     useEffect(() => {
@@ -167,8 +200,8 @@ const ProjectEditor = (props) => {
         setFormData(prev => ({ ...prev, contact_email: prev.contact_email || props.email }));
     }, [draftOwner, props.email]);
 
-    const [links, setLinks] = useState([{ url: '', text: '' }]);
-    const [tagInput, setTagInput] = useState('');
+    const [links, setLinks] = useState(initial?.links || [{ url: '', text: '' }]);
+    const [tagInput, setTagInput] = useState(initial?.tagInput || '');
 
     const [selectedFiles, setSelectedFiles] = useState([]);   // <-- multiple files
     const [imageJobs, setImageJobs] = useState([]);
@@ -186,9 +219,9 @@ const ProjectEditor = (props) => {
     const [overlayImagePreview, setOverlayImagePreview] = useState('');
     const [overlayImageSlots, setOverlayImageSlots] = useState([]);
     const [overlayImageOpacity, setOverlayImageOpacity] = useState(0.85);
-    const [pendingArcgisItems, setPendingArcgisItems] = useState([]);
+    const [pendingArcgisItems, setPendingArcgisItems] = useState(initial?.arcgis || []);
     const [isArcgisPickerOpen, setIsArcgisPickerOpen] = useState(false);
-    const [pendingCustomLayerItems, setPendingCustomLayerItems] = useState([]);
+    const [pendingCustomLayerItems, setPendingCustomLayerItems] = useState(initial?.custom || []);
     const [isCustomLayerPickerOpen, setIsCustomLayerPickerOpen] = useState(false);
     const imageInputRef = useRef(null);
     const fileInputRef = useRef(null);
@@ -206,17 +239,20 @@ const ProjectEditor = (props) => {
 
     const hasFiles = Boolean(selectedFiles.length || imageJobs.length || overlayImageFile || overlayImageSlots.length);
     const draft = useMemo(() => makeProjectDraft({
+        id: initial?.id, version: initial?.version,
         email: props.email, formData, research, tagInput, links, locationType, multiPoints, polygonVertices,
         polygonFillColor, polygonLineStyle, pendingArcgisItems, pendingCustomLayerItems, needsFiles: needsFiles || hasFiles,
-    }), [props.email, formData, research, tagInput, links, locationType, multiPoints, polygonVertices,
+    }), [props.email, initial, formData, research, tagInput, links, locationType, multiPoints, polygonVertices,
         polygonFillColor, polygonLineStyle, pendingArcgisItems, pendingCustomLayerItems, needsFiles, hasFiles]);
+    const openedDraft = useRef(draft);
+    const unchanged = initial && !props.recovered && openedDraft.current === draft;
 
     // Save on edit, including the last change before a reload. Opening an
     // existing draft from the map must never replace it without a choice.
     useEffect(() => {
-        if (!isModalOpen || !props.email || draftOwner !== props.email || savedDraft || createdCardID) return;
+        if (!isModalOpen || !props.email || draftOwner !== props.email || savedDraft || createdCardID || unchanged) return;
         setSaveFailed(draft ? !saveProjectDraft(draft) : !clearProjectDraft(props.email));
-    }, [isModalOpen, props.email, draftOwner, savedDraft, createdCardID, draft]);
+    }, [isModalOpen, props.email, draftOwner, savedDraft, createdCardID, draft, unchanged]);
 
     useEffect(() => {
         if (!saveFailed && !hasFiles && !isSubmitting) return;
@@ -253,11 +289,13 @@ const ProjectEditor = (props) => {
 
     const discardDraft = async () => {
         if (submitRunning.current) return;
-        if (savedDraft || draft) {
-            const discard = await showAppConfirm('This removes the draft from this tab. You cannot undo this action.',
-                { title: 'Discard project draft?', confirmLabel: 'Discard draft' });
+        if (!unchanged && (savedDraft || draft)) {
+            const discard = await showAppConfirm(initial
+                ? 'Discard unsaved changes from this tab? The version in My Workspace will be kept.'
+                : 'This removes the draft from this tab. You cannot undo this action.',
+                { title: 'Discard project draft?', confirmLabel: initial ? 'Discard changes' : 'Discard draft' });
             if (!discard || !active.current) return;
-            if (!clearProjectDraft(props.email)) {
+            if (!clearProjectDraft(props.email, initial?.id)) {
                 showAppAlert('Could not remove the draft. Check your browser storage settings and try again.');
                 return;
             }
@@ -267,20 +305,49 @@ const ProjectEditor = (props) => {
     };
 
     const saveAndClose = async (askFirst = false) => {
-        if (submitRunning.current) return;
-        if (askFirst || hasFiles) {
-            const message = hasFiles
-                ? 'You will need to reselect files and images, place overlays again and recreate file links in the description.'
-                : 'Resume from Add Project in this tab before signing out or closing the tab.';
-            const save = await showAppConfirm(message, { title: 'Save draft and close?', confirmLabel: 'Save draft' });
+        if (submitRunning.current || !draft || !props.email || draftOwner !== props.email) return;
+        if (askFirst || hasFiles || (draft.needsFiles && !needsFiles)) {
+            const message = 'Resume from My Workspace → Drafts on any device.' + (draft.needsFiles
+                ? ' You will need to reselect files and images, place overlays again and recreate file links in the description.' : '');
+            const save = await showAppConfirm(message, { title: 'Save draft and close?', confirmLabel: conflict ? 'Save a copy' : 'Save draft' });
             if (!save || !active.current) return;
         }
-        if (!saveProjectDraft(draft)) {
-            setSaveFailed(true);
-            showAppAlert('Could not save your draft. Keep the form open and check available browser storage.');
-            return;
+        if (submitRunning.current) return;
+        submitRunning.current = true;
+        setIsSubmitting(true);
+        setSyncError('');
+        setUploadMessage('Saving draft…');
+        try {
+            const { id, version, owner, ...payload } = draft;
+            // Reuse the same ID if the response was lost after the server saved.
+            if ((!id || conflict) && !newDraftId.current) newDraftId.current = crypto.randomUUID();
+            const target = id && !conflict ? id : newDraftId.current;
+            const { data } = await api.put('/workspace/drafts/' + target, {
+                version: conflict ? 0 : version || 0, payload,
+            }, { skipRetry: true });
+            if (!active.current) return;
+            if (data?.draft?.id !== target || !data.draft.version) throw new Error('Unexpected draft response');
+            clearProjectDraft(owner, id);
+            props.onRequestClose?.();
+            showAppAlert('Draft saved. Continue in My Workspace → Drafts.');
+        } catch (err) {
+            if (!active.current) return;
+            if (err.response?.status === 409) {
+                newDraftId.current = null;
+                setConflict(true);
+                setSyncError('The saved draft changed or was removed. Save a copy to keep these edits separately.');
+            } else {
+                setSyncError([413, 422].includes(err.response?.status)
+                    ? 'Could not save to My Workspace. Check your entries and keep the draft under 1 MB.'
+                    : 'Could not save to My Workspace. Check your connection and try again.');
+            }
+        } finally {
+            submitRunning.current = false;
+            if (active.current) {
+                setIsSubmitting(false);
+                setUploadMessage('');
+            }
         }
-        props.onRequestClose?.();
     };
 
     const handleCloseModal = async event => {
@@ -291,7 +358,7 @@ const ProjectEditor = (props) => {
             const leave = await showAppConfirm('The project exists. You can add the remaining images later by editing the project.',
                 { title: 'Leave unfinished uploads?', confirmLabel: 'Close' });
             if (!leave || !active.current) return;
-        } else if (!savedDraft && draft) {
+        } else if (!savedDraft && draft && !unchanged) {
             return saveAndClose(true);
         }
         props.onRequestClose?.();
@@ -393,7 +460,7 @@ const ProjectEditor = (props) => {
 
     const handleSubmit = (event) => {
         event.preventDefault();
-        if (submitRunning.current || imageJobs.some(job => ['queued', 'preparing', 'preview-failed'].includes(job.status))) return;
+        if (submitRunning.current || conflict || imageJobs.some(job => ['queued', 'preparing', 'preview-failed'].includes(job.status))) return;
         if (!props.username?.trim() || !props.email?.trim()) {
             showAppAlert('Your account information is missing. Please sign in again before uploading.');
             return;
@@ -424,6 +491,9 @@ const ProjectEditor = (props) => {
             contact_email: formData.contact_email.trim(),
             category: formData.category || 'None',
             is_public: formData.is_public !== false ? 'true' : 'false',
+            team_only: formData.team_only ? 'true' : 'false',
+            draft_id: initial?.id,
+            draft_version: initial?.version,
         };
 
         const formData2 = new FormData();
@@ -530,7 +600,7 @@ const ProjectEditor = (props) => {
             if (!newCardId) throw new Error('The server did not return a project ID.');
             // Creation succeeded. A failed image upload may be retried, but must
             // never offer a second copy of the project on the next visit.
-            clearProjectDraft(props.email);
+            clearProjectDraft(props.email, initial?.id);
             if (!active.current) return;
             createdCardRef.current = newCardId;
             setCreatedCardID(newCardId);
@@ -597,6 +667,10 @@ const ProjectEditor = (props) => {
             let message;
             if (error.response?.status === 401) {
                 message = 'Please sign in again before creating this project.';
+            } else if (initial && error.response?.status === 409) {
+                setConflict(true);
+                message = 'The saved draft changed or was removed. Save a copy to keep these edits separately.';
+                setSyncError(message);
             } else if (typeof detail === 'string') {
                 message = detail;
             } else if (Array.isArray(detail)) {
@@ -777,32 +851,37 @@ const ProjectEditor = (props) => {
                     </button>
                 </div>
                 <div data-onboarding-target="create-card-modal-root">
-                <h2 data-onboarding-target="create-card-title">Create Project</h2>
+                <h2 data-onboarding-target="create-card-title">{initial ? 'Continue Project' : 'Create Project'}</h2>
                 <form ref={formRef} noValidate onSubmit={handleSubmit}>
                     {uploadMessage && <div className="image-upload-status" role="status">{uploadMessage}</div>}
                     {linkWarning && <p className="project-field-error" role="alert">{linkWarning}</p>}
                     {!createdCardID && (
                         <div className="project-draft-notice">
                             <div role="status">
+                                {syncError && <span role="alert">{syncError}</span>}
                                 {saveFailed ? <strong>Draft not saved. Keep this form open and check browser storage.</strong> :
-                                    <><strong>{draft ? 'Draft saved in this tab.' : 'Drafts autosave in this tab.'}</strong> Signing out or closing the tab clears the draft.</>}
-                                {(hasFiles || needsFiles) && <span>Reselect images and files, place overlays again and recreate file links when resuming.</span>}
+                                    <><strong>{props.recovered ? 'Restored edits from this tab.' : 'Edits autosave in this tab until sign-out.'}</strong> Save to My Workspace → Drafts to continue on any device.</>}
+                                {draft?.needsFiles && <span>Reselect images and files, place overlays again and recreate file links when resuming.</span>}
                             </div>
+                            {syncError && !saveFailed && !hasFiles && <button type="button" className="cancel_button"
+                                disabled={isSubmitting} onClick={props.onRequestClose}>Keep in this tab</button>}
                             <button type="button" className="cancel_button" disabled={!draft || !props.email || isSubmitting}
-                                onClick={() => saveAndClose()} title="Save this draft and close the form">Save draft</button>
+                                onClick={() => saveAndClose()} title="Save this draft and close the form">{conflict ? 'Save a copy' : 'Save draft'}</button>
                         </div>
                     )}
                     <fieldset className="create-project-fields" disabled={isSubmitting || Boolean(createdCardID)}>
                     <label htmlFor="project-visibility">Visibility:</label>
                     <select id="project-visibility" name="is_public" aria-describedby="project-visibility-note"
-                        value={formData.is_public ? 'true' : 'false'}
-                        onChange={event => setFormData({ ...formData, is_public: event.target.value === 'true' })}>
+                        value={formData.team_only ? 'team' : formData.is_public ? 'true' : 'false'}
+                        onChange={event => setFormData({ ...formData, is_public: event.target.value === 'true', team_only: event.target.value === 'team' })}>
                         <option value="true">Public (visible to everyone)</option>
+                        <option value="team">Team only</option>
                         <option value="false">Private (creator and administrators)</option>
                     </select>
                     <p id="project-visibility-note">
                         {formData.is_public
                             ? 'Anyone can view the project, including its location, contact email and attachments.'
+                            : formData.team_only ? 'You and administrators can view this project. Invite members through Manage team after creating it. Members get access when they accept.'
                             : 'Only you and administrators can view this project. Links to external sites keep their own access settings.'}
                     </p>
                     <label htmlFor="project-author">Author Name <span className="form-modal-required-star">*</span>:</label>
@@ -1160,11 +1239,11 @@ const ProjectEditor = (props) => {
                     <div className="project-form-actions" data-onboarding-target="create-card-submit-actions">
                         {!createdCardID && <button type="button" className="project-visibility-summary" disabled={isSubmitting}
                             onClick={() => formRef.current.elements.is_public.focus()} title="Change visibility">
-                            <FontAwesomeIcon icon={formData.is_public ? faGlobe : faLock} aria-hidden="true" />
-                            {formData.is_public ? 'Visible to everyone' : 'Visible to you and administrators'}
+                            <FontAwesomeIcon icon={formData.is_public ? faGlobe : formData.team_only ? faUsers : faLock} aria-hidden="true" />
+                            {formData.is_public ? 'Visible to everyone' : formData.team_only ? 'Visible to you, accepted members and administrators' : 'Visible to you and administrators'}
                         </button>}
                         <button type="button" className="cancel_button" disabled={isSubmitting} onClick={createdCardID ? handleCloseModal : discardDraft}>{createdCardID ? 'Close' : 'Cancel'}</button>
-                        <button type="submit" disabled={isSubmitting || imageJobs.some(job => ['queued', 'preparing', 'preview-failed'].includes(job.status))}>{isSubmitting ? 'Uploading…' : createdCardID ? 'Retry remaining images' : 'Submit'}</button>
+                        <button type="submit" disabled={isSubmitting || conflict || imageJobs.some(job => ['queued', 'preparing', 'preview-failed'].includes(job.status))}>{isSubmitting ? 'Please wait…' : createdCardID ? 'Retry remaining images' : 'Submit'}</button>
                     </div>
                 </form>
                 </div>

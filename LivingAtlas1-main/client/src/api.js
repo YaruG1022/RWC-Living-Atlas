@@ -20,7 +20,7 @@ const projectPaths = new Set([
   '/arcgis/custom-folders', '/arcgis/custom-folders/rename',
 ]);
 const isProjectPath = path => projectPaths.has(path) ||
-  /^\/workspace(?:\/(?:unread|read|projects\/\d+(?:\/(?:follow|invite|respond|remove|research))?))?$/.test(path) ||
+  /^\/workspace(?:\/(?:unread|read|drafts(?:\/[0-9a-f-]{36})?|projects\/\d+(?:\/(?:follow|invite|respond|remove|research|details|role|leave))?))?$/i.test(path) ||
   /^\/(?:card|cardImages|cardImageProxy|deleteCardImage|cardArcGISLinks(?:\/public-custom-layer)?)\/\d+$/.test(path);
 const sessionPaths = new Set([
   ...personalPaths,

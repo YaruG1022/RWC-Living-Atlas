@@ -45,7 +45,7 @@ function Home(props) {
     const location = useLocation();
     const [entry] = useState(() => {
         const params = new URLSearchParams(props.isLoggedIn && !projectId ? location.search : '');
-        return { action: params.get('workspace'), searchId: params.get('searchId') };
+        return { action: params.get('workspace'), searchId: params.get('searchId'), draftId: params.get('draftId') };
     });
     useEffect(() => {
         if (entry.action || entry.searchId) history.replace('/');
@@ -90,7 +90,7 @@ function Home(props) {
     const [itemExpanded, setItemExpanded] = useState(false);
     const [isChangelogOpen, setIsChangelogOpen] = useState(false);
     const [hasUnseenChangelog, setHasUnseenChangelog] = useState(() => {
-        return !localStorage.getItem('changelog_seen_workspace_1216');
+        return !localStorage.getItem('changelog_seen_team_1231');
     });
     const [isGeneralOnboardingOpen, setIsGeneralOnboardingOpen] = useState(false);
     const [isGeneralOnboardingTourOpen, setIsGeneralOnboardingTourOpen] = useState(false);
@@ -99,7 +99,7 @@ function Home(props) {
     const [isMapFullscreen, setIsMapFullscreen] = useState(false);
 
     const closeChangelog = () => {
-        localStorage.setItem('changelog_seen_workspace_1216', 'true');
+        localStorage.setItem('changelog_seen_team_1231', 'true');
         setHasUnseenChangelog(false);
         setIsChangelogOpen(false);
     };

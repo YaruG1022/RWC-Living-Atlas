@@ -110,7 +110,8 @@ export default function CardComments({ cardId, title, readOnly, draft, setDraft,
                     </form>
                 )}
                 {page && (readOnly || !page.can_post) && <p className="card-comments-signin">
-                    {readOnly ? 'Only the creator can manage this private discussion.' : 'Sign in to leave a comment.'}
+                    {readOnly ? 'Only the creator can manage this private discussion.'
+                        : page.team_only ? 'This team discussion is read-only for your role.' : 'Sign in to leave a comment.'}
                 </p>}
                 {error && <p role="alert">{error}</p>}
                 {!page && !loading && <button className="card-comment-action" type="button" onClick={() => load()}>Try again</button>}

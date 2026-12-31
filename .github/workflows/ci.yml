@@ -74,6 +74,7 @@ jobs:
           tests.test_project_reads
           tests.test_project_research
           tests.test_workspace
+          tests.test_project_drafts
           tests.test_project_assets
           tests.test_bookmarks
           tests.test_profile_writes

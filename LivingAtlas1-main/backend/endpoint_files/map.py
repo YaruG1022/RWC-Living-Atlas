@@ -85,7 +85,7 @@ def _markers(response, token, *, limit=None, offset=0, ne=None, sw=None):
                 '[]'
             ) AS polygon_vertices,
             COALESCE(c.is_public, TRUE) AS is_public,
-            c.DatePosted, c.research, c.updated_at, {EDITABLE_PROJECT} AS can_edit
+            c.DatePosted, c.research, c.updated_at, {EDITABLE_PROJECT} AS can_edit, c.team_only
         FROM Cards c
         LEFT JOIN Categories cat ON c.CategoryID = cat.CategoryID
         LEFT JOIN CardTags ct ON c.CardID = ct.CardID
@@ -119,7 +119,7 @@ def _markers(response, token, *, limit=None, offset=0, ne=None, sw=None):
         "cardID", "title", "latitude", "longitude", "category", "name", "username", "email", "contact_email",
         "description", "org", "funding", "link", "thumbnail_link", "tags", "files",
         "location_type", "polygon_fill_color", "polygon_line_style", "polygon_vertices", "is_public", "date",
-        "research", "updated_at", "can_edit",
+        "research", "updated_at", "can_edit", "team_only",
     ]
     return {"data": [dict(zip(columns, row)) for row in rows]}
 

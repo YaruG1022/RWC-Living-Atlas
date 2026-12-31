@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, PositiveInt, constr, validator
 
 from database import get_request_connection, release_request_connection
+from project_visibility import team_role_sql
 from sessions import bearer_token, invalid_session, optional_bearer_token, require_account
 
 
@@ -48,19 +49,29 @@ def _discussion(card_id, token, *, writing=False):
 
             # Hold visibility and ownership stable through the comment query or mutation.
             cursor.execute(
-                "SELECT UserID, COALESCE(is_public, TRUE) FROM Cards WHERE CardID = %s FOR SHARE",
+                "SELECT UserID, COALESCE(is_public, TRUE), team_only FROM Cards WHERE CardID = %s FOR SHARE",
                 (card_id,),
             )
             card = cursor.fetchone()
             if not card:
                 raise HTTPException(404, "Project not found.")
-            owner_id, public = card
-            read_only = not public and user_id != owner_id
-            if read_only and (not is_admin or writing):
+            owner_id, public, team = card
+            owner = user_id == owner_id
+            role = None
+            if team and user_id is not None and not owner:
+                # Recheck after acquiring the same card lock used for membership changes.
+                cursor.execute(
+                    f"SELECT {team_role_sql('c', '%s')} FROM Cards c WHERE c.CardID = %s",
+                    (user_id, card_id),
+                )
+                role = cursor.fetchone()[0]
+            can_post = user_id is not None and (public or owner or role in ('editor', 'project_editor'))
+            if not public and not owner and not role and (not is_admin or writing):
                 raise HTTPException(404, "Project not found.")
-            can_post = user_id is not None and not read_only
-            can_delete = can_post and (is_admin or user_id == owner_id)
-            yield cursor, user_id, username, can_post, can_delete
+            if writing and not can_post:
+                raise HTTPException(403, "This discussion is read-only for your role.")
+            can_delete = owner or (public and is_admin)
+            yield cursor, user_id, username, can_post, can_delete, team
     except HTTPException:
         raise
     except Exception as exc:
@@ -81,7 +92,7 @@ def list_comments(
     if "authorization" in request.headers and not token:
         raise invalid_session()
     response.headers["Cache-Control"] = "private, no-store"
-    with _discussion(card_id, token) as (cursor, _, _, can_post, can_delete):
+    with _discussion(card_id, token) as (cursor, _, _, can_post, can_delete, team):
         cursor.execute(
             """
             SELECT c.id, u.Username, c.body, c.created_at
@@ -99,13 +110,14 @@ def list_comments(
             ],
             "can_delete": can_delete,
             "can_post": can_post,
+            **({"team_only": True} if team else {}),
             "has_more": len(rows) > PAGE_SIZE,
         }
 
 
 @card_comments_router.post("", status_code=201)
 def post_comment(card_id: PositiveInt, comment: NewComment, token: str = Depends(bearer_token)):
-    with _discussion(card_id, token, writing=True) as (cursor, user_id, username, _, _):
+    with _discussion(card_id, token, writing=True) as (cursor, user_id, username, _, _, _):
         cursor.execute(
             """
             INSERT INTO card_comments (card_id, user_id, body)
@@ -119,7 +131,7 @@ def post_comment(card_id: PositiveInt, comment: NewComment, token: str = Depends
 
 @card_comments_router.delete("/{comment_id}")
 def delete_comment(card_id: PositiveInt, comment_id: PositiveInt, token: str = Depends(bearer_token)):
-    with _discussion(card_id, token, writing=True) as (cursor, _, _, _, can_delete):
+    with _discussion(card_id, token, writing=True) as (cursor, _, _, _, can_delete, _):
         if not can_delete:
             raise HTTPException(403, "Only the project creator or an administrator can delete comments.")
         cursor.execute(

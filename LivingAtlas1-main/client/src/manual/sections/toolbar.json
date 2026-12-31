@@ -244,7 +244,7 @@
         },
         {
           "type": "text",
-          "text": ". A project qualifies when a site falls inside the map or its study area overlaps the map. The count changes as you pan or zoom. In All and In View, filters change only the list. Use Area to filter map markers too."
+          "text": ". A project qualifies when a site falls inside the map or its study area overlaps the map. The count changes as you pan or zoom. By default, All and In View change the list only. Area, Research analytics, the expanded timeline, the heatmap or an active timeline or group filter also narrow the map."
         }
       ]
     },
@@ -404,7 +404,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Sign in and apply keywords or filters. Select Save search next to Clear all, then look for Saved to workspace. In My Workspace, open Saved searches and select the entry to see current matches. In View uses your current map area when you run the search again. Area keeps a copy of the original boundary, even if the source layer later changes."
+          "text": "Sign in and apply keywords or filters. Select Save search next to Clear all, then look for Saved to workspace. In My Workspace, open Saved searches and select the entry to see current matches. In View uses your current map area when you run the search again. Area keeps a copy of the original boundary, even if the source layer later changes. Saved searches also preserve timeline years, the undated setting and the selected analytics group."
         }
       ]
     },

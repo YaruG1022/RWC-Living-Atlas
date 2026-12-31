@@ -146,6 +146,20 @@ export const guiReleases = [
         date: '12/31/2026',
         groups: [
             {
+                title: 'Research Timeline',
+                items: [
+                    'At the bottom of the map, drag the year range or play one year at a time. The map and list follow research dates. Choose whether to include undated projects.',
+                    'Save a timeline range or an analytics group with your other filters in My Workspace.',
+                ],
+            },
+            {
+                title: 'Research Analytics and Heatmap',
+                items: [
+                    'Select the bar chart to explore research years, topics, organizations, project status and data access. See project counts and open data shares by watershed. All totals respect your access and filters.',
+                    'Use the flame to show relative project density. Each project shares its weight across its sites. Switch back to markers to open project details.',
+                ],
+            },
+            {
                 title: 'Project Search by Area',
                 items: [
                     'In Projects, choose Area to draw a rectangle or polygon, or set a radius around a location. You can also search a delineated watershed or a polygon layer in Custom Layers.',

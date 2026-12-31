@@ -30,7 +30,7 @@ test('dialog and history display the same categorized release with earlier histo
     expect(migration.nextElementSibling).toHaveTextContent(/No live data moved/);
     const december31 = releaseSection('12/31/2026');
     expect(december31.open).toBe(true);
-    for (const name of ['Project Search by Area', 'Map Marker Clusters', 'Drafts in My Workspace', 'Project Team Roles', 'Team-only Projects']) {
+    for (const name of ['Research Timeline', 'Research Analytics and Heatmap', 'Project Search by Area', 'Map Marker Clusters', 'Drafts in My Workspace', 'Project Team Roles', 'Team-only Projects']) {
         expect(within(december31).getByRole('heading', { name })).toBeInTheDocument();
     }
     expect(december16.open).toBe(false);

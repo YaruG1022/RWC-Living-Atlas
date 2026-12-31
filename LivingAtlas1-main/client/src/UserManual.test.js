@@ -131,6 +131,15 @@ test('workspace and project guides explain activity, research access and visibil
   expect(screen.getByText(/Saving as Private ends all follows/)).toBeVisible();
 });
 
+test('map guide explains the timeline, density and access-limited statistics', () => {
+  window.history.replaceState({}, '', '/user-manual?section=map-controls');
+  render(<UserManual />);
+  expect(screen.getByText(/Card posting dates are never used/)).toBeVisible();
+  expect(screen.getByText(/Totals cover only projects you can access/)).toBeVisible();
+  expect(screen.getByText(/counts once in each/)).toBeVisible();
+  expect(screen.getByText(/one unit of weight/)).toBeVisible();
+});
+
 test('the advanced search example changes only sample filters and explains how access and dates work', () => {
   window.history.replaceState({}, '', '/user-manual?section=toolbar');
   const read = jest.spyOn(api, 'get');

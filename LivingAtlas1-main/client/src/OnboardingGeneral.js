@@ -84,7 +84,7 @@ const STEP_DEFINITIONS = [
     {
         selector: '[data-onboarding-target="left-sidebar-root"]',
         title: 'Left Sidebar',
-        description: 'Open search, Projects, GIS layers, Custom Layers, Basemap, Watershed Delineation, and the chatbot here. The bell and information buttons at the bottom open updates and this app tour.',
+        description: 'Open search, Projects, Research analytics, GIS layers, Custom Layers, Basemap, Watershed Delineation, and the chatbot here. The bell and information buttons at the bottom open updates and this app tour.',
         placement: 'right',
     },
     {
@@ -103,6 +103,12 @@ const STEP_DEFINITIONS = [
         selector: '[data-onboarding-target="left-sidebar-cards"]',
         title: 'Projects Panel Button',
         description: 'Open Projects and choose Filter to combine research topics, study years and locations. Sign in to save a search. Open a project to share its link, cite it or export metadata. The play button starts the panel tour.',
+        placement: 'right',
+    },
+    {
+        selector: '[data-onboarding-target="left-sidebar-analytics"]',
+        title: 'Research analytics',
+        description: 'See matching projects by year, topic, organization and watershed. Select a year or a group to filter the map and use View projects for the list. Totals include only projects you can access.',
         placement: 'right',
     },
     {
@@ -182,6 +188,18 @@ const STEP_DEFINITIONS = [
         title: 'Cluster nearby projects',
         description: 'Choose a number on the map to see nearby projects. Open a title or choose Zoom in. Use the connected dots to switch between groups and individual points.',
         placement: 'left',
+    },
+    {
+        selector: '[data-onboarding-target="map-control-heatmap"]',
+        title: 'Project density heatmap',
+        description: 'The flame switches between markers and relative density. Each project has equal weight, even with several sites. Use the legend at the top of the map.',
+        placement: 'left',
+    },
+    {
+        selector: '[data-onboarding-target="map-research-timeline"]',
+        title: 'Research timeline',
+        description: 'Pick a range or play one year at a time. Choose whether to include studies without years. The timeline uses the research period, never the posting date.',
+        placement: 'top',
     },
     {
         selector: '[data-onboarding-target="map-control-reset-view"]',

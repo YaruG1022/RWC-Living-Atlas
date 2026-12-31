@@ -386,6 +386,99 @@
       ]
     },
     {
+      "id": "map-controls-timeline-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Research timeline"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "map-controls-timeline",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Expand Research timeline at the bottom of the map. Drag the two handles or type From and To years. Play steps through one research year at a time. Pause to inspect a year, or Reset to remove the timeline selection. Include undated controls projects with no research years. A project matches if its research period overlaps the selected range, including either endpoint."
+        }
+      ]
+    },
+    {
+      "id": "map-controls-dates",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "An ongoing study with a start year and no end year runs through the current year. Otherwise a single recorded year counts only in that year. Card posting dates are never used. Other search criteria still apply, including any date limits set in Filter."
+        }
+      ]
+    },
+    {
+      "id": "map-controls-analytics-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Research analytics"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "map-controls-analytics",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Choose the bar chart on the left. Totals cover only projects you can access that match your filters. Years shows the full series before the timeline selection. In study period counts projects spanning each year. Started counts only recorded starts. Ongoing and Completed are the current project statuses. Select a year to focus the map, then choose View projects for the list."
+        }
+      ]
+    },
+    {
+      "id": "map-controls-groups",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Under Breakdown, choose a topic, organization, project status or data availability to see its distribution on the map. Topics come from tags, so one project can appear in several rows. Select × on a filter to remove it. In Projects, Save search includes the chosen group and timeline years."
+        }
+      ]
+    },
+    {
+      "id": "map-controls-basins",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Watersheds shows project counts and the percentage marked Open data in each subbasin. A project can intersect several basins and counts once in each. Select a watershed to replace the current area with its full boundary. These generalized USGS HUC8 boundaries cover subbasins intersecting Washington, Oregon and Idaho."
+        }
+      ]
+    },
+    {
+      "id": "map-controls-heat-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Project density heatmap"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "map-controls-heat",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Choose the flame on the map or Density heatmap in Research analytics. Colors show relative project density at the current zoom. Each mapped project has one unit of weight, divided among its sites. Polygons and images use a representative center. Unmapped projects remain in the totals. Close the heatmap to restore markers and clusters."
+        }
+      ]
+    },
+    {
       "id": "map-controls-018",
       "type": "paragraph",
       "content": [

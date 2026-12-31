@@ -89,6 +89,7 @@ flowchart TD
 | 草稿与发布 | 账户可保存多份并跨设备继续。切换账户及退出后清除本标签页（tab）的临时内容，文件需重选。检查版本冲突、另存副本、发布失败回滚及成功后仅清除对应草稿 | [草稿验证](reviews/workspace-team-drafts/README.md) · [创建表单测试（form tests）](../LivingAtlas1-main/client/src/FormModal.drafts.test.js) |
 | 项目查找与预览 | 显示筛选后的数量，区分范围外、零匹配与请求失败。无图卡片使用研究区示意图 | [结果测试（results tests）](../LivingAtlas1-main/client/src/Content2.results.test.js) · [浏览器验证（browser verification）](reviews/project-privacy-phase-one/README.md) |
 | 区域搜索（spatial search）与标记聚合（marker clustering） | 流域与自定义图层、多种手绘区域、孔洞和相交、保存搜索及权限、地图与列表联动、分组和项目详情 | [4A 本地验证](reviews/spatial-search-4a/README.md) · [几何测试（geometry tests）](../LivingAtlas1-main/client/src/spatialSearch.test.js) · [聚合测试（cluster tests）](../LivingAtlas1-main/client/src/projectClusters.test.js) |
+| 研究时间轴（research timeline）与统计（analytics） | 核对研究期和起始年、缺失年份、逐年播放、账户切换、跨流域计数、开放数据比例、多点项目权重及地图与列表联动 | [4B 本地验证](reviews/research-analytics-4b/README.md) · [时间轴测试（timeline tests）](../LivingAtlas1-main/client/src/ResearchTimeline.test.js) · [热力图测试（heatmap tests）](../LivingAtlas1-main/client/src/projectHeatmap.test.js) · [流域统计测试（watershed tests）](../LivingAtlas1-main/client/src/watershedStats.test.js) |
 | 手册与更新记录 | 复核手册示例和引导，确认 12/31 弹窗和历史页的分组与正文一致，保留 12/16 和此前历史 | [手册验证](reviews/workspace-team-drafts/README.md) · [两处更新记录测试](../LivingAtlas1-main/client/src/Changelog.test.js) |
 
 ## 5. 下一阶段测试矩阵

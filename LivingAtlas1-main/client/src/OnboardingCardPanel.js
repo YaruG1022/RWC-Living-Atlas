@@ -22,8 +22,14 @@ const ONBOARDING_STEPS = [
         placement: 'left',
     },
     {
+        selector: '[data-onboarding-target="card-search-area"]',
+        title: 'Search by area',
+        description: 'Draw a rectangle or polygon, enter a radius, or use a watershed or saved layer. Choose Search projects to filter the map and list together. Fit area returns to the boundary. Remove the Area chip to keep your other filters.',
+        placement: 'left',
+    },
+    {
         selector: '[data-onboarding-target="card-searchbar"]',
-        title: 'Search Area',
+        title: 'Keyword search',
         description: 'Try “Yakima temperature” and press Enter. Each word can match a different field. In View limits results to the map area. Remove a filter with × or choose Clear all.',
         placement: 'left',
     },

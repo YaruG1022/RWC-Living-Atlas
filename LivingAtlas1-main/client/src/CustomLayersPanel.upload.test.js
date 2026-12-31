@@ -34,6 +34,25 @@ beforeEach(() => {
     readCustomLayerFile.mockResolvedValue({ layers: [{ name: 'Air_Areas', geojson: polygon }], warnings: [] });
 });
 
+test('search uses the signed-in user’s polygon and discards late responses after closing', async () => {
+    fetchCustomLayers.mockResolvedValue([{ key: 'zones', label: 'Zones', type: 'uploaded', folder: 'Root' }]);
+    const onSearchArea = jest.fn();
+    const { rerender } = render(<CustomLayersPanel isOpen onSearchArea={onSearchArea} mapInstance={() => map} />);
+    fireEvent.click(await screen.findByText('Root'));
+    const find = await screen.findByRole('button', { name: 'Find projects in Zones' });
+    fireEvent.click(find);
+    await waitFor(() => expect(onSearchArea).toHaveBeenCalledWith({
+        label: 'Zones', kind: 'layer', geometry: polygon.features[0].geometry,
+    }));
+    expect(fetchCustomLayerGeojson).toHaveBeenLastCalledWith('gis-test@example.invalid', 'zones', expect.any(AbortSignal));
+    let resolve;
+    fetchCustomLayerGeojson.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    fireEvent.click(find);
+    rerender(<CustomLayersPanel isOpen={false} onSearchArea={onSearchArea} mapInstance={() => map} />);
+    await act(async () => resolve(polygon));
+    expect(onSearchArea).toHaveBeenCalledTimes(1);
+});
+
 async function openMenu(parent) {
     render(<CustomLayersPanel isOpen mapInstance={() => map} />);
     const button = screen.getByRole('button', { name: 'Upload data' });

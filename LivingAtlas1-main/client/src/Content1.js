@@ -3,6 +3,7 @@ import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from
 import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
 import './Content1.css';
+import './projectClusters.css';
 import MapboxDraw from '@mapbox/mapbox-gl-draw';
 import "mapbox-gl/dist/mapbox-gl.css";
 import "@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css";
@@ -15,7 +16,8 @@ import api from './api.js';
 import PolygonDrawingModal from './PolygonDrawingModal';
 import html2canvas from 'html2canvas';
 import { icon } from '@fortawesome/fontawesome-svg-core';
-import { faEye, faEyeSlash, faCamera, faImage, faLocationDot, faPencil, faDrawPolygon, faArrowsToCircle } from '@fortawesome/free-solid-svg-icons';
+import { faEye, faEyeSlash, faCamera, faImage, faLocationDot, faPencil, faDrawPolygon, faArrowsToCircle, faCircleNodes } from '@fortawesome/free-solid-svg-icons';
+import { createProjectClusters } from './projectClusters';
 import { buildMarkerIconElement } from './markerIcons';
 import { CARD_LOCATION_EDIT_EVENT, hasCardLocationEdits, syncCardLocationEditing } from './cardLocationEditing';
 
@@ -261,7 +263,7 @@ const Content1 = (props) => {
   const markerPopupRef = useRef(null);
   const openMarkerIdRef = useRef(null);
   const [creditPortalHost, setCreditPortalHost] = useState(null);
-  const { setSearchCondition, onMarkerCardSelect } = props;
+  const { onMarkerCardSelect } = props;
   const [lng, setLng] = useState(-120);
   const [lat, setLat] = useState(46);
   const [zoom, setZoom] = useState(5.5);
@@ -270,10 +272,16 @@ const Content1 = (props) => {
   const [isPolygonToolDrawing, setIsPolygonToolDrawing] = useState(false);
   const [isImageToolDrawing, setIsImageToolDrawing] = useState(false);
   const markersVisibleRef = useRef(true);
-  // Ref so that DOM-level click handlers (inside the map setup useEffect) can
-  // read the latest login state without going stale in their closure.
-  const isLoggedInRef = useRef(props.isLoggedIn);
-  useEffect(() => { isLoggedInRef.current = props.isLoggedIn; }, [props.isLoggedIn]);
+  const spatial = useRef({ ids: props.spatialProjectIds, drawing: props.spatialDrawing });
+  const updateMapProjects = useRef(null);
+  const viewer = JSON.stringify([props.isLoggedIn, props.email, props.username, props.isAdmin]);
+  const previousViewer = useRef(viewer);
+  useLayoutEffect(() => {
+    spatial.current = { ids: props.spatialProjectIds, drawing: props.spatialDrawing };
+    const accountChanged = previousViewer.current !== viewer;
+    previousViewer.current = viewer;
+    updateMapProjects.current?.(accountChanged);
+  }, [props.spatialProjectIds, props.spatialDrawing, viewer]);
 
   // Mirrors the card-marker hover style (soft dark drop shadow) for GL overlay
   // shapes: toggles the glow line layer around card polygons / image overlays.
@@ -298,9 +306,8 @@ const Content1 = (props) => {
     }
     openMarkerIdRef.current = null;
     marker_clicked = false;
-    setSearchCondition("");
     onMarkerCardSelect?.(null);
-  }, [setSearchCondition, onMarkerCardSelect, setCardOverlayHighlight]);
+  }, [onMarkerCardSelect, setCardOverlayHighlight]);
 
   const resolveImageUrl = useCallback((url) => {
     if (!url) return '/CEREO-logo.png';
@@ -670,13 +677,12 @@ const Content1 = (props) => {
         setCardOverlayHighlight(mapInstance, feature.cardID, false);
       }
       marker_clicked = false;
-      setSearchCondition("");
       onMarkerCardSelect?.(null);
     });
 
     markerPopupRef.current = popup;
     onMarkerCardSelect?.(feature.cardID);
-  }, [buildMarkerPopupContent, closeMarkerPopup, setSearchCondition, onMarkerCardSelect, setCardOverlayHighlight]);
+  }, [buildMarkerPopupContent, closeMarkerPopup, onMarkerCardSelect, setCardOverlayHighlight]);
 
   // Move map when user clicks a card
   useEffect(() => {
@@ -735,7 +741,12 @@ const Content1 = (props) => {
   // MAIN MAP INITIALIZATION
   useEffect(() => {
     let isActive = true;
-    let markersFetchInFlight = false;
+    let markerRequest;
+    let markerPoints = [];
+    let overlayRows = [];
+    const overlayImages = new Map();
+    let overlayRevision = 0;
+    let updatePlacementButton;
     let preventGenericClickClose = false;
     // Tracks delegated map event handlers for card-polygon/image layers so they can
     // be detached before re-registering on each render. Without this, every re-render
@@ -758,6 +769,19 @@ const Content1 = (props) => {
     window.atlasMapInstance = map;
     mapRef.current = map;
     const builtinLayers = installBuiltinLayers(map);
+    const clusters = createProjectClusters(map, mapboxgl, () => {
+      if (markerPopupRef.current) closeMarkerPopup();
+    });
+    const allowCard = id => markersVisibleRef.current && !spatial.current.drawing &&
+      (!spatial.current.ids || spatial.current.ids.has(String(id))) && !hasCardLocationEdits();
+    const syncEditingVisibility = () =>
+      syncCardLocationEditing(map, allMarkers, markersVisibleRef.current, spatial.current.ids);
+    const syncMapProjects = () => {
+      if (openMarkerIdRef.current != null && !allowCard(openMarkerIdRef.current)) closeMarkerPopup();
+      clusters.update(markerPoints, { ...spatial.current, visible: markersVisibleRef.current });
+      syncEditingVisibility();
+      updatePlacementButton?.();
+    };
 
     // INITIAL bounds sync
     let b = map.getBounds();
@@ -873,10 +897,16 @@ const Content1 = (props) => {
           addToolsMenu.classList.remove('open');
           addToolsBtn.classList.remove('active');
         };
+        updatePlacementButton = () => {
+          addToolsBtn.disabled = Boolean(spatial.current.drawing);
+          if (addToolsBtn.disabled) closeAddToolsMenu();
+        };
+        updatePlacementButton();
 
         const toggleAddToolsMenu = (e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (spatial.current.drawing) return;
           // If a placement panel (add points / draw polygon / place image) is
           // open, close it and open the options menu instead of toggling.
           const openPanel = map.getContainer().querySelector('.polygon-draw-modal');
@@ -943,32 +973,25 @@ const Content1 = (props) => {
           toggleBtn.innerHTML = visible ? icon(faEye).html[0] : icon(faEyeSlash).html[0];
           toggleBtn.title = visible ? 'Hide markers & polygons' : 'Show markers & polygons';
 
-          // Toggle marker DOM elements
-          allMarkers.forEach(m => {
-            const el = m.getElement();
-            if (el) el.style.display = visible ? '' : 'none';
-          });
-
-          // Toggle polygon layers
-          const style = map.getStyle();
-          if (style && style.layers) {
-            style.layers.forEach(layer => {
-              if (
-                layer.id.startsWith('card-polygon-fill-') ||
-                layer.id.startsWith('card-polygon-line-') ||
-                layer.id.startsWith('card-polygon-hover-') ||
-                layer.id.startsWith('card-image-layer-') ||
-                layer.id.startsWith('card-image-outline-') ||
-                layer.id.startsWith('card-image-hover-') ||
-                layer.id.startsWith('card-image-hit-')
-              ) {
-                map.setLayoutProperty(layer.id, 'visibility', visible ? 'visible' : 'none');
-              }
-            });
-          }
-          syncCardLocationEditing(map, allMarkers, visible);
+          syncMapProjects();
         });
         drawGroup.appendChild(toggleBtn);
+
+        const clusterBtn = document.createElement('button');
+        clusterBtn.className = 'atlas-cluster-toggle';
+        clusterBtn.type = 'button';
+        clusterBtn.setAttribute('aria-label', 'Cluster nearby projects');
+        clusterBtn.setAttribute('data-onboarding-target', 'map-control-clusters');
+        clusterBtn.setAttribute('aria-pressed', 'true');
+        clusterBtn.innerHTML = icon(faCircleNodes).html[0];
+        clusterBtn.title = 'Cluster nearby projects · On';
+        clusterBtn.addEventListener('click', () => {
+          if (markerPopupRef.current) closeMarkerPopup();
+          const enabled = clusters.toggle();
+          clusterBtn.setAttribute('aria-pressed', String(enabled));
+          clusterBtn.title = 'Cluster nearby projects · ' + (enabled ? 'On' : 'Off');
+        });
+        drawGroup.appendChild(clusterBtn);
 
         const resetViewBtn = document.createElement('button');
         resetViewBtn.className = 'mapbox-gl-draw_ctrl-draw-btn reset-view-btn';
@@ -1018,6 +1041,7 @@ const Content1 = (props) => {
     map.on('draw.modechange', (e) => {
       if (e.mode === 'draw_polygon') {
         draw.changeMode('simple_select');
+        if (spatial.current.drawing) return;
         setIsPolygonToolDrawing(true);
       }
     });
@@ -1103,15 +1127,47 @@ const Content1 = (props) => {
     const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
     const clearMarkers = () => {
-      allMarkers.forEach(m => m.remove());
+      markerPoints = [];
       allMarkers = [];
       blueMarkers = [];
       greenMarkers = [];
       yellowMarkers = [];
     };
 
+    const addPoint = (feature, marker, coordinates) => {
+      const el = marker.getElement();
+      el.dataset.cardMarkerId = feature.cardID;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', feature.title || 'Untitled project');
+      el.tabIndex = 0;
+      el.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          el.click();
+        }
+      });
+      el.addEventListener('click', event => {
+        if (!allowCard(feature.cardID)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        clusters.closeList();
+        if (markerPopupRef.current && openMarkerIdRef.current === feature.cardID) {
+          closeMarkerPopup();
+          return;
+        }
+        marker_clicked = true;
+        openMarkerPopup(feature, marker, map);
+      });
+      marker.setLngLat(coordinates);
+      markerPoints.push({ marker, coordinates, feature });
+      allMarkers.push(marker);
+    };
+
     const renderMarkers = (markersData) => {
       clearMarkers();
+      overlayRows = [];
+      overlayImages.clear();
+      if (markerPopupRef.current) closeMarkerPopup();
 
       for (let feature of markersData) {
         if (!isActive) return;
@@ -1121,48 +1177,32 @@ const Content1 = (props) => {
           (feature.location_type === 'polygon' && feature.polygon_vertices && feature.polygon_vertices.length >= 3) ||
           (feature.location_type === 'image' && feature.polygon_vertices && feature.polygon_vertices.length >= 4)
         ) {
+          overlayRows.push(feature);
           continue;
         }
 
         // Multi-point cards: render one marker per stored point, each with its own icon
         if (feature.location_type === 'multipoint' && feature.polygon_vertices && feature.polygon_vertices.length > 0) {
-          feature.polygon_vertices.forEach((pt) => {
-            const lng = parseFloat(pt.lng);
-            const lat = parseFloat(pt.lat);
-            if (isNaN(lng) || isNaN(lat)) return;
+          for (const pt of feature.polygon_vertices) {
+            const lng = parseFloat(pt?.lng);
+            const lat = parseFloat(pt?.lat);
+            if (!Number.isFinite(lng) || !Number.isFinite(lat) || Math.abs(lat) > 90) continue;
 
             const pointEl = buildMarkerIconElement(pt.icon, pt.markerColor || undefined);
-            // Lets the card's coordinate editor hide these while it shows its own
-            // editable copies (see Card.js hideCardPointMarkers).
-            pointEl.dataset.cardMarkerId = feature.cardID;
             if (pt.markerOpacity !== null && pt.markerOpacity !== undefined) {
               pointEl.style.opacity = pt.markerOpacity;
             }
             const pointMarker = new mapboxgl.Marker({ element: pointEl, anchor: 'bottom' });
-            pointMarker.setLngLat([lng, lat]);
             yellowMarkers.push([feature.category, feature.tags, [lng, lat]]);
-
-            pointMarker.getElement().addEventListener('click', (event) => {
-              if (hasCardLocationEdits()) return;
-              event.preventDefault();
-              event.stopPropagation();
-              if (markerPopupRef.current && openMarkerIdRef.current === feature.cardID) {
-                closeMarkerPopup();
-                return;
-              }
-              marker_clicked = true;
-              setSearchCondition(feature.title);
-              openMarkerPopup(feature, pointMarker, map);
-            });
-
-            pointMarker.addTo(map);
-            allMarkers.push(pointMarker);
-          });
+            addPoint(feature, pointMarker, [lng, lat]);
+          }
           continue;
         }
 
+        const lng = parseFloat(feature.longitude);
+        const lat = parseFloat(feature.latitude);
+        if (!Number.isFinite(lng) || !Number.isFinite(lat) || Math.abs(lat) > 90) continue;
         const el = document.createElement('div');
-        el.dataset.cardMarkerId = feature.cardID;
         const normalizedCategory = (feature.category || '').toString().trim().toLowerCase();
 
         if (normalizedCategory === 'river') {
@@ -1185,39 +1225,18 @@ const Content1 = (props) => {
           yellowMarkers.push([feature.category, feature.tags, [feature.longitude, feature.latitude]]);
         }
 
-        const marker = new mapboxgl.Marker(el);
-
-        if (!isNaN(feature.longitude) && !isNaN(feature.latitude)) {
-          marker.setLngLat([feature.longitude, feature.latitude]);
-        } else {
-          continue;
-        }
-
-        marker.getElement().addEventListener('click', (event) => {
-          if (hasCardLocationEdits()) return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (markerPopupRef.current && openMarkerIdRef.current === feature.cardID) {
-            closeMarkerPopup();
-            return;
-          }
-          marker_clicked = true;
-          setSearchCondition(feature.title);
-          openMarkerPopup(feature, marker, map);
-        });
-
-        marker.addTo(map);
-        allMarkers.push(marker);
+        addPoint(feature, new mapboxgl.Marker(el), [lng, lat]);
       }
 
       // Render polygons for cards with polygon_vertices
-      renderCardPolygons(markersData, map);
-
+      renderCardPolygons(overlayRows, map);
+      syncMapProjects();
       showAll();
-      syncCardLocationEditing(map, allMarkers, markersVisibleRef.current);
     };
 
     const renderCardPolygons = (markersData, mapInstance) => {
+      const revision = ++overlayRevision;
+      const isCurrent = () => isActive && revision === overlayRevision;
       // Detach previously registered delegated listeners to avoid stacking duplicate
       // handlers across re-renders (duplicates would toggle the popup closed on click).
       cardPolygonEventHandlers.forEach(({ layerId, click, enter, leave }) => {
@@ -1227,35 +1246,17 @@ const Content1 = (props) => {
       });
       cardPolygonEventHandlers.clear();
 
-      // Remove existing overlay layers/sources
-      markersData.forEach(feature => {
-        const sourceId = `card-polygon-${feature.cardID}`;
-        const fillLayerId = `card-polygon-fill-${feature.cardID}`;
-        const lineLayerId = `card-polygon-line-${feature.cardID}`;
-        const polygonHoverLayerId = `card-polygon-hover-${feature.cardID}`;
-        const imageSourceId = `card-image-${feature.cardID}`;
-        const imageLayerId = `card-image-layer-${feature.cardID}`;
-        const imageHitSourceId = `card-image-hit-source-${feature.cardID}`;
-        const imageHitLayerId = `card-image-hit-${feature.cardID}`;
-        const imageHoverLayerId = `card-image-hover-${feature.cardID}`;
-        const imageOutlineSourceId = `card-image-outline-source-${feature.cardID}`;
-        const imageOutlineLayerId = `card-image-outline-${feature.cardID}`;
-        if (mapInstance.getLayer(fillLayerId)) mapInstance.removeLayer(fillLayerId);
-        if (mapInstance.getLayer(polygonHoverLayerId)) mapInstance.removeLayer(polygonHoverLayerId);
-        // Remove the legacy single line layer and every per-style line layer.
-        ['', '-solid', '-dashed', '-dotted', '-dashdot'].forEach(suffix => {
-          const styleLineId = `${lineLayerId}${suffix}`;
-          if (mapInstance.getLayer(styleLineId)) mapInstance.removeLayer(styleLineId);
-        });
-        if (mapInstance.getSource(sourceId)) mapInstance.removeSource(sourceId);
-        if (mapInstance.getLayer(imageHoverLayerId)) mapInstance.removeLayer(imageHoverLayerId);
-        if (mapInstance.getLayer(imageHitLayerId)) mapInstance.removeLayer(imageHitLayerId);
-        if (mapInstance.getLayer(imageLayerId)) mapInstance.removeLayer(imageLayerId);
-        if (mapInstance.getLayer(imageOutlineLayerId)) mapInstance.removeLayer(imageOutlineLayerId);
-        if (mapInstance.getSource(imageHitSourceId)) mapInstance.removeSource(imageHitSourceId);
-        if (mapInstance.getSource(imageSourceId)) mapInstance.removeSource(imageSourceId);
-        if (mapInstance.getSource(imageOutlineSourceId)) mapInstance.removeSource(imageOutlineSourceId);
-      });
+      // A style snapshot may include layers from a previous account. Remove
+      // only project layers, then rebuild from the current viewer's results.
+      const style = mapInstance.getStyle();
+      if (!style?.sources || !style.layers) return;
+      const sources = new Set(Object.keys(style.sources).filter(id =>
+        /^card-(?:polygon|image|image-hit-source|image-outline-source)-\d+$/.test(id)
+      ));
+      for (const layer of style.layers) {
+        if (sources.has(layer.source)) mapInstance.removeLayer(layer.id);
+      }
+      sources.forEach(id => mapInstance.removeSource(id));
 
       // Line style dash patterns (must match PolygonDrawingModal.js)
       const LINE_STYLE_DASH = {
@@ -1375,7 +1376,8 @@ const Content1 = (props) => {
           });
 
           const polygonClickHandler = (e) => {
-            if (hasCardLocationEdits()) return;
+            if (!allowCard(feature.cardID)) return;
+            clusters.closeList();
             e.originalEvent.stopPropagation();
             preventGenericClickClose = true;
             if (markerPopupRef.current && openMarkerIdRef.current === feature.cardID) {
@@ -1385,15 +1387,15 @@ const Content1 = (props) => {
               return;
             }
             marker_clicked = true;
-            setSearchCondition(feature.title);
             openMarkerPopup(feature, e.lngLat, mapInstance);
           };
           const polygonEnterHandler = () => {
+            if (!allowCard(feature.cardID)) return;
             mapInstance.getCanvas().style.cursor = 'pointer';
             setCardOverlayHighlight(mapInstance, feature.cardID, true);
           };
           const polygonLeaveHandler = () => {
-            mapInstance.getCanvas().style.cursor = '';
+            if (!spatial.current.drawing) mapInstance.getCanvas().style.cursor = '';
             // Keep the effect on while this shape's popup is open.
             if (openMarkerIdRef.current !== feature.cardID) {
               setCardOverlayHighlight(mapInstance, feature.cardID, false);
@@ -1460,7 +1462,8 @@ const Content1 = (props) => {
         });
 
         const imageClickHandler = (e) => {
-          if (hasCardLocationEdits()) return;
+          if (!allowCard(feature.cardID)) return;
+          clusters.closeList();
           e.originalEvent.stopPropagation();
           preventGenericClickClose = true;
           if (markerPopupRef.current && openMarkerIdRef.current === feature.cardID) {
@@ -1470,15 +1473,15 @@ const Content1 = (props) => {
             return;
           }
           marker_clicked = true;
-          setSearchCondition(feature.title);
           openMarkerPopup(feature, e.lngLat, mapInstance);
         };
         const imageEnterHandler = () => {
+          if (!allowCard(feature.cardID)) return;
           mapInstance.getCanvas().style.cursor = 'pointer';
           setCardOverlayHighlight(mapInstance, feature.cardID, true);
         };
         const imageLeaveHandler = () => {
-          mapInstance.getCanvas().style.cursor = '';
+          if (!spatial.current.drawing) mapInstance.getCanvas().style.cursor = '';
           // Keep the effect on while this shape's popup is open.
           if (openMarkerIdRef.current !== feature.cardID) {
             setCardOverlayHighlight(mapInstance, feature.cardID, false);
@@ -1496,8 +1499,13 @@ const Content1 = (props) => {
 
         (async () => {
           try {
-            const imageDataUrl = await fetchImageDataUrlViaProxy(feature.thumbnail_link);
-            if (!imageDataUrl || !window.atlasMapInstance || !mapInstance.getStyle()) return;
+            // Reuse the current response on basemap changes. A new marker
+            // request or account switch replaces this cache in renderMarkers.
+            if (!overlayImages.has(feature.cardID)) {
+              overlayImages.set(feature.cardID, fetchImageDataUrlViaProxy(feature.thumbnail_link));
+            }
+            const imageDataUrl = await overlayImages.get(feature.cardID);
+            if (!isCurrent() || !imageDataUrl || !mapInstance.getStyle()) return;
             if (!mapInstance.getSource(imageSourceId)) {
               mapInstance.addSource(imageSourceId, {
                 type: 'image',
@@ -1514,6 +1522,7 @@ const Content1 = (props) => {
                   'raster-opacity': 1
                 }
               });
+              syncEditingVisibility();
             }
           } catch (error) {
             console.warn('Skipping image overlay raster due to proxy/image load failure:', feature.cardID, error?.message || error);
@@ -1523,18 +1532,20 @@ const Content1 = (props) => {
     };
 
     const fetchMarkersWithRetry = async (reason = 'initial-load') => {
-      if (markersFetchInFlight) return;
-      markersFetchInFlight = true;
+      if (markerRequest) return;
+      const controller = new AbortController();
+      markerRequest = controller;
+      const { signal } = controller;
 
       const maxAttempts = 4;
       const baseDelayMs = 1200;
       const timeoutMs = 90000;
 
       try {
-        for (let attempt = 1; attempt <= maxAttempts && isActive; attempt++) {
+        for (let attempt = 1; attempt <= maxAttempts && isActive && !signal.aborted; attempt++) {
           try {
-            const response = await api.get('/getMarkers', { timeout: timeoutMs });
-            if (!isActive) return;
+            const response = await api.get('/getMarkers', { timeout: timeoutMs, signal });
+            if (!isActive || signal.aborted) return;
 
             const data = response.data;
             const markersData = Array.isArray(data) ? data : data.data || [];
@@ -1545,6 +1556,7 @@ const Content1 = (props) => {
             }
             return;
           } catch (error) {
+            if (!isActive || signal.aborted) return;
             const status = error?.response?.status || 'NO_RESPONSE';
             console.warn(`[Content1] /getMarkers failed on attempt ${attempt}/${maxAttempts} (${reason}), status=${status}`);
 
@@ -1557,7 +1569,7 @@ const Content1 = (props) => {
           }
         }
       } finally {
-        markersFetchInFlight = false;
+        if (markerRequest === controller) markerRequest = null;
       }
     };
 
@@ -1570,18 +1582,29 @@ const Content1 = (props) => {
     const handleCardUploaded = () => {
       if (!isActive) return;
       // Force re-fetch so new card (including polygons) appears immediately
-      markersFetchInFlight = false;
+      markerRequest?.abort();
+      markerRequest = null;
       fetchMarkersWithRetry('card-uploaded');
     };
 
     clearMarkers();
-    const syncEditingVisibility = () => syncCardLocationEditing(map, allMarkers, markersVisibleRef.current);
-    const handleLocationEdit = event => {
-      if (event.detail?.active) closeMarkerPopup();
-      syncEditingVisibility();
+    updateMapProjects.current = accountChanged => {
+      if (accountChanged) {
+        renderMarkers([]);
+        handleCardUploaded();
+      } else {
+        syncMapProjects();
+      }
     };
-    window.addEventListener(CARD_LOCATION_EDIT_EVENT, handleLocationEdit);
-    map.on('styledata', syncEditingVisibility);
+    // BasemapSwitcher replays its previous style snapshot synchronously.
+    // Reconcile with the latest authorized results before the next paint.
+    const restoreVisibility = () => queueMicrotask(() => {
+      if (!isActive) return;
+      renderCardPolygons(overlayRows, map);
+      syncEditingVisibility();
+    });
+    window.addEventListener(CARD_LOCATION_EDIT_EVENT, syncMapProjects);
+    map.on('style.load', restoreVisibility);
     window.addEventListener('atlas:cards-loaded', handleCardsLoaded);
     window.addEventListener('atlas:card-uploaded', handleCardUploaded);
 
@@ -1624,8 +1647,12 @@ const Content1 = (props) => {
 
     return () => {
       isActive = false;
-      window.removeEventListener(CARD_LOCATION_EDIT_EVENT, handleLocationEdit);
-      map.off('styledata', syncEditingVisibility);
+      updateMapProjects.current = null;
+      markerRequest?.abort();
+      clusters.destroy();
+      clearMarkers();
+      window.removeEventListener(CARD_LOCATION_EDIT_EVENT, syncMapProjects);
+      map.off('style.load', restoreVisibility);
       window.removeEventListener('atlas:cards-loaded', handleCardsLoaded);
       window.removeEventListener('atlas:card-uploaded', handleCardUploaded);
       window.cancelAnimationFrame(creditSyncRafId);
@@ -1648,6 +1675,7 @@ const Content1 = (props) => {
   useEffect(() => {
     const handler = () => {
       // Directly open the modal without requiring a file first
+      if (spatial.current.drawing) return;
       setIsImageToolDrawing(true);
     };
     window.addEventListener('map-image-tool-start', handler);

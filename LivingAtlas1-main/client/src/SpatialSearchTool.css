@@ -1,0 +1,229 @@
+/* The drawing surface stays pannable. Clicks reach the search tool before
+   project markers, layer popups and map-based project creation controls. */
+.spatial-drawing .mapboxgl-canvas {
+    cursor: crosshair !important;
+}
+.spatial-drawing .mapboxgl-marker {
+    pointer-events: none !important;
+}
+.spatial-drawing .mapboxgl-popup,
+.spatial-drawing .map-add-tools-menu {
+    visibility: hidden;
+}
+
+.space-search-active {
+    position: absolute;
+    z-index: 10;
+    top: 54px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    max-width: min(360px, calc(100% - 98px));
+    background: #f0f9f7;
+    border: 1px solid #9dcac5;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px #174f4a1a;
+}
+.space-search-active button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 6px 10px;
+    margin: 0;
+    font: 600 13px/1.4 var(--font-sans);
+    border: none;
+    background: transparent;
+    color: #135f5b;
+    cursor: pointer;
+}
+.space-search-active button:hover { background: #d8eeea; }
+.space-search-active span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.space-search-active button:last-child { flex: none; border-left: 1px solid #bfdbd8; font-size: 16px; }
+
+.space-search {
+    position: absolute;
+    top: 54px;
+    right: 56px;
+    z-index: 20;
+    width: min(312px, calc(100% - 72px));
+    max-height: calc(100% - 134px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid #c6d4e0;
+    box-shadow: 0 8px 24px #122b4426, 0 1px 4px #122b4414;
+    color: #1f3b55;
+    background: white;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: left;
+}
+.space-search--left {
+    left: 56px;
+    right: auto;
+}
+.space-search :is(.space-search-header, footer, .space-search-tools, .space-search-radius, .space-search-sources) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.space-search-header {
+    padding: 7px 10px 6px 14px;
+    justify-content: space-between;
+}
+.space-search-header h2 {
+    font-size: 16px;
+    line-height: 1.25;
+    margin: 0;
+}
+.space-search-body {
+    padding: 0 12px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.space-search :is(button, input) {
+    margin: 0;
+    border: 1px solid #cbd8e4;
+    border-radius: 6px;
+    font: inherit;
+    padding: 5px 8px;
+    min-width: 0;
+    min-height: 32px;
+    background: white;
+    color: #274866;
+}
+.space-search button {
+    cursor: pointer;
+    display: inline-flex;
+    gap: 6px;
+    justify-content: center;
+    align-items: center;
+    font-weight: 600;
+}
+.space-search button:hover:not(:disabled) {
+    border-color: #96aec6;
+    background: #eff5fb;
+}
+.space-search button:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+}
+.space-search :is(button, input):focus-visible {
+    outline: 2px solid #286598;
+    outline-offset: 1px;
+}
+.space-search button.space-search-icon {
+    padding: 5px;
+    min-width: 32px;
+}
+.space-search-header button,
+.space-search .space-search-sources button {
+    border-color: transparent;
+}
+.space-search-shapes {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr 1fr;
+    gap: 3px;
+    background: #edf2f7;
+    border-radius: 8px;
+    padding: 3px;
+}
+.space-search-shapes button {
+    padding: 6px 2px;
+    background: transparent;
+    border-color: transparent;
+    font-size: 12px;
+    flex-direction: column;
+    gap: 4px;
+}
+.space-search-shapes button svg {
+    font-size: 16px;
+}
+.space-search-shapes button[aria-pressed=true] {
+    border-color: #aec7ce;
+    box-shadow: 0 1px 3px #16324b17;
+    color: #086963;
+    background: white;
+}
+.space-search p {
+    color: #405a71;
+    margin: 9px 1px;
+}
+.space-search-radius {
+    margin: 0 0 9px;
+    justify-content: space-between;
+}
+.space-search-radius input {
+    width: 50%;
+}
+.space-search-coordinates {
+    margin-top: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    align-items: end;
+    font-size: 12px;
+    gap: 5px;
+}
+.space-search-coordinates :is(input, label) {
+    width: 100%;
+    min-width: 0;
+}
+.space-search-coordinates input {
+    margin-top: 3px;
+    padding: 4px 5px;
+}
+.space-search-tools,
+.space-search-sources {
+    flex-wrap: wrap;
+    font-size: 12px;
+}
+.space-search-tools button:first-child,
+.space-search-sources button {
+    flex: 1;
+}
+.space-search-sources {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid #e0e8f0;
+}
+.space-search footer {
+    border-top: 1px solid #d8e2ec;
+    background: #f5f8fb;
+    padding: 10px 12px;
+}
+.space-search footer .space-search-apply {
+    color: white;
+    background: #254663;
+    border-color: #254663;
+    flex: 1;
+}
+.space-search footer .space-search-apply:hover:not(:disabled) {
+    background: #173752;
+    border-color: #173752;
+}
+
+@media (max-width: 740px) {
+    .space-search {
+        top: auto;
+        right: 8px;
+        bottom: 126px;
+        left: auto;
+        width: min(312px, calc(100% - 16px));
+        max-height: min(60%, calc(100% - 140px));
+    }
+    .space-search :is(button, input) { min-height: 36px; }
+    .space-search input { font-size: 16px; }
+}
+@media (max-height: 540px) {
+    .space-search {
+        top: 8px;
+        right: auto;
+        left: 44px;
+        bottom: auto;
+        width: min(284px, calc(100% - 60px));
+        max-height: calc(100% - 56px);
+    }
+}

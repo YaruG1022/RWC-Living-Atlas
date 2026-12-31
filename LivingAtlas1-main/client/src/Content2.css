@@ -588,6 +588,19 @@
   color: #27425d;
 }
 
+.card-panel-toolbar .card-search-area[aria-pressed="true"] {
+  border-color: #91bdb9;
+  color: #165b59;
+  background: #e5f4f1;
+}
+
+.project-result-state button + button {
+  margin-left: 6px;
+  margin-top: 6px;
+  color: #244d70;
+  background: #edf4f8;
+}
+
 .card-toolbar-button--scope.in-view {
   border-color: #94b4ca;
   background: #e2edf5;

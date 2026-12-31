@@ -180,6 +180,17 @@ function renderBasinPanel(extraProps = {}) {
     return render(<WatershedPanel isOpen mapInstance={map} isLoggedIn userEmail="test@example.com" {...extraProps} />);
 }
 
+test('a guest can search a delineated watershed without saving the basin or any project', () => {
+    const onSearchArea = jest.fn();
+    saveCustomLayer.mockClear();
+    renderBasinPanel({ onSearchArea, isLoggedIn: false, userEmail: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'Find projects in this watershed' }));
+    expect(onSearchArea).toHaveBeenCalledWith(expect.objectContaining({
+        kind: 'watershed', geometry: sampleBasin.features[0].geometry,
+    }));
+    expect(saveCustomLayer).not.toHaveBeenCalled();
+});
+
 test('saves the complete basin to Root and refreshes custom layers only after success', async () => {
     saveCustomLayer.mockReset().mockResolvedValue({});
     const refreshed = jest.fn();

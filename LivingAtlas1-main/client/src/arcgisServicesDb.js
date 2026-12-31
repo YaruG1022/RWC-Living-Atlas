@@ -447,8 +447,9 @@ export async function fetchCustomLayers(userEmail) {
 // Fetch the feature data of a single uploaded custom layer. Kept separate from
 // fetchCustomLayers so the panel's initial load doesn't pull every uploaded
 // file's features at once.
-export async function fetchCustomLayerGeojson(userEmail, serviceKey) {
+export async function fetchCustomLayerGeojson(userEmail, serviceKey, signal) {
     const response = await api.get('/arcgis/custom-layers/geojson', {
+        signal,
         params: { user_email: userEmail, service_key: serviceKey },
     });
     return response.data?.geojson || null;

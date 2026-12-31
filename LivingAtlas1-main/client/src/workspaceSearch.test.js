@@ -1,5 +1,6 @@
 import { loadSearches, rememberProject, removeSearch, saveSearch } from './workspaceSearch';
 import { getSessionToken } from './authSession';
+import { makeRadiusArea } from './spatialSearch';
 import { fetchUserPreferences, saveUserPreferences } from './userPreferencesApi';
 
 jest.mock('./authSession', () => ({ getSessionToken: jest.fn() }));
@@ -37,6 +38,24 @@ test('restore only supported search fields and remove the saved query without ch
     expect(await loadSearches(owner)).toEqual([item]);
     expect(await removeSearch(owner, item.id)).toEqual([]);
     expect(preferences.colors.water).toBe('blue');
+});
+
+test('saved areas omit project records and layer properties and keep distinct shapes with identical labels', async () => {
+    const area = makeRadiusArea('Study', [-117, 46], 1);
+    const record = await saveSearch(owner, { area: { ...area, properties: { source: 'private' } }, inView: true, query: 'river' });
+    expect(preferences.workspaceSearches[0].area).toEqual({ kind: 'radius', label: 'Study', center: [-117, 46], radiusKm: 1 });
+    expect(record.inView).toBe(false);
+    expect(await loadSearches(owner)).toEqual([record]);
+    const layer = { kind: 'layer', label: 'Basins', geometry: { type: 'Polygon',
+        coordinates: [[[-117, 46], [-117, 47], [-116, 47], [-117, 46]]], properties: { source: 'private' } } };
+    await saveSearch(owner, { area: layer, results: [7] });
+    await saveSearch(owner, { area: { ...area, radiusKm: 2 }, query: 'river' });
+    await saveSearch(owner, { area, query: 'river' });
+    expect(JSON.stringify(preferences)).not.toMatch(/private|results/);
+    expect(await loadSearches(owner)).toHaveLength(3);
+    preferences.workspaceSearches.push({ id: 'invalid', query: 'river', area: { kind: 'layer' } });
+    expect(await loadSearches(owner)).toHaveLength(3);
+    await expect(saveSearch(owner, { area: { kind: 'radius' }, query: 'river' })).rejects.toThrow('Invalid');
 });
 
 test('a keyword and a filter with the same text are distinct searches', async () => {

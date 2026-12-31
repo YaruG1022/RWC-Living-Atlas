@@ -411,3 +411,23 @@
     outline: 2px solid #8eabc8;
     outline-offset: 3px;
 }
+
+.watershed-search-projects {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 8px;
+    margin: 0;
+    border: 1px solid #b3d2d0;
+    border-radius: 7px;
+    background: #e7f4f2;
+    color: #155955;
+    font: 600 13px/1.4 var(--font-sans);
+    cursor: pointer;
+}
+
+.watershed-search-projects:hover { background: #d6eeeb; }
+.watershed-search-projects:focus-visible { outline: 2px solid #14756f; outline-offset: 2px; }

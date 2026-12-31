@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import Content2 from './Content2';
+import { makeRadiusArea } from './spatialSearch';
 import api from './api';
 
 jest.mock('./Card', () => ({ formData }) => <div>{formData.title}</div>);
@@ -80,6 +81,30 @@ test('combines map extent with title search and widens the area without discardi
     expect(api.get).toHaveBeenCalledTimes(1);
 });
 
+test('a fixed area follows the filters, ignores map panning and only sends matching IDs to the map', async () => {
+    api.get.mockResolvedValue(response(nearby, other, { ...nearby, tags: 'Ice', cardID: 3, title: 'Ice study' }));
+    const onAreaChange = jest.fn(), onSpatialResults = jest.fn(), onFitArea = jest.fn();
+    const props = { initialSearch: 'water', tags: 'Water', onAreaChange, onSpatialResults, onFitArea };
+    const area = makeRadiusArea('Stations', [-117, 46], 20);
+    const { rerender } = render(<Harness {...props} spatialArea={area} />);
+    expect(await screen.findByText('1 in area')).toBeInTheDocument();
+    expect(onSpatialResults).toHaveBeenLastCalledWith(new Set(['1']));
+    expect(screen.getByText('Water sites')).toBeInTheDocument();
+    fireEvent.click(button('Fit area'));
+    expect(onFitArea).toHaveBeenCalled();
+    rerender(<Harness {...props} spatialArea={area} boundCondition={null} />);
+    expect(screen.getByText('1 in area')).toBeInTheDocument();
+    rerender(<Harness {...props} spatialArea={makeRadiusArea('Elsewhere', [0, 0], 5)} />);
+    expect(screen.getByText('No matching projects in this area')).toBeInTheDocument();
+    expect(onSpatialResults).toHaveBeenLastCalledWith(new Set());
+    fireEvent.click(button('Remove area'));
+    expect(onAreaChange).toHaveBeenCalledWith(null);
+    rerender(<Harness {...props} />);
+    expect(screen.getByText('2 matches')).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('water');
+    expect(api.get).toHaveBeenCalledTimes(1);
+});
+
 test('does not restore stale results after a newer search or an account change', async () => {
     let resolveOldSearch, resolvePrivate;
     api.get.mockReturnValueOnce(new Promise(resolve => { resolveOldSearch = resolve; }))
@@ -122,6 +147,31 @@ const monitoring = {
         questions: 'How are salmon affected?', variables: 'Temperature', methodology: 'Field survey',
     },
 };
+test('a workspace search restores its boundary and research filters using only current results', async () => {
+    const searchId = 'saved-zone';
+    const saved = { id: searchId, query: 'water', research: { status: 'Completed' },
+        area: { kind: 'radius', label: 'Study', center: [-117, 46], radiusKm: 20 }, results: [{ cardID: 6 }] };
+    api.get.mockImplementation(async url => {
+        if (url === '/user_preferences') return { data: { preferences: { workspaceSearches: [saved] } } };
+        if (url === '/getBookmarkedCards') return { data: { bookmarkedCards: [] } };
+        if (url === '/searchBar') return response(monitoring, { ...monitoring, cardID: 2, latitude: 49 },
+            { ...monitoring, cardID: 3, research: { status: 'Planned' } });
+        return response({ ...monitoring, cardID: 6 });
+    });
+    const onSpatialResults = jest.fn();
+    function Restored() {
+        const [area, setArea] = useState(null);
+        return <Harness isLoggedIn email="member@example.invalid" workspaceEntry={{ searchId }}
+            spatialArea={area} onAreaChange={setArea} onSpatialResults={onSpatialResults} />;
+    }
+    render(<Restored />);
+    expect(await screen.findByText('1 in area')).toBeInTheDocument();
+    expect(screen.getByText(/Area · Study/)).toBeVisible();
+    expect(screen.getByRole('textbox')).toHaveValue('water');
+    expect(onSpatialResults).toHaveBeenLastCalledWith(new Set(['1']));
+    expect(onSpatialResults).not.toHaveBeenCalledWith(new Set(['6']));
+});
+
 const setField = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 test('applies a pending keyword and all research fields together, then removes individual criteria', async () => {

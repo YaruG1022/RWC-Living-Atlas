@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Header from './Header';
 import Main from './Main';
 import Content2 from './Content2';
@@ -23,6 +23,9 @@ import { faCommentDots } from '@fortawesome/free-solid-svg-icons';
 import { faBell, faMap, faObjectGroup, faInfoCircle, faEarthAmericas, faWater } from '@fortawesome/free-solid-svg-icons';
 import BasemapSwitcher from './BasemapSwitcher';
 import WatershedPanel from './WatershedPanel';
+import SpatialSearchTool from './SpatialSearchTool';
+import { areaBounds } from './spatialSearch';
+import { showAppAlert } from './appDialogs';
 import Modal from 'react-modal';
 import ChangelogModal from './ChangelogModal';
 import GeneralOnboardingModal from './GeneralOnboardingModal';
@@ -38,6 +41,19 @@ import {
 } from './userPreferencesLocalCache';
 
 const GENERAL_ONBOARDING_SEEN_KEY = 'general_onboarding_seen_v1';
+const EMPTY_SELECTION = new Set();
+
+// Content1 resizes the map to the available space before this effect runs.
+function fitSearchArea(area) {
+    const map = window.atlasMapInstance;
+    if (!area || !map?.fitBounds) return;
+    const canvas = map.getCanvas?.();
+    const size = Math.min(canvas?.clientWidth || 300, canvas?.clientHeight || 300);
+    map.fitBounds(areaBounds(area), {
+        padding: Math.min(52, Math.floor(size * 0.12)),
+        maxZoom: 16, duration: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 450,
+    });
+}
 
 function Home(props) {
     const { projectId } = useParams();
@@ -90,7 +106,7 @@ function Home(props) {
     const [itemExpanded, setItemExpanded] = useState(false);
     const [isChangelogOpen, setIsChangelogOpen] = useState(false);
     const [hasUnseenChangelog, setHasUnseenChangelog] = useState(() => {
-        return !localStorage.getItem('changelog_seen_team_1231');
+        return !localStorage.getItem('changelog_seen_spatial_1231');
     });
     const [isGeneralOnboardingOpen, setIsGeneralOnboardingOpen] = useState(false);
     const [isGeneralOnboardingTourOpen, setIsGeneralOnboardingTourOpen] = useState(false);
@@ -99,7 +115,7 @@ function Home(props) {
     const [isMapFullscreen, setIsMapFullscreen] = useState(false);
 
     const closeChangelog = () => {
-        localStorage.setItem('changelog_seen_team_1231', 'true');
+        localStorage.setItem('changelog_seen_spatial_1231', 'true');
         setHasUnseenChangelog(false);
         setIsChangelogOpen(false);
     };
@@ -546,6 +562,12 @@ function Home(props) {
             action: () => clickElementByTitle({ titles: ['Toggle markers & polygons visibility', 'Hide markers & polygons', 'Show markers & polygons'] }),
         },
         {
+            id: 'card-toggle-clusters',
+            label: 'Cluster nearby projects',
+            keywords: ['group markers', 'map clusters', 'group points', 'individual markers'],
+            action: () => clickElementBySelector({ selector: '.atlas-cluster-toggle' }),
+        },
+        {
             id: 'card-favorites-filter',
             label: 'Favorites Filter',
             keywords: ['favorites', 'favorite cards', 'bookmark filter', 'show favorited cards', "favorite projects", "show favorited projects"],
@@ -568,6 +590,12 @@ function Home(props) {
             label: 'Sort Projects',
             keywords: ['sort cards', 'card sorting', 'order cards', 'sort dropdown', "sort projects", "project sorting", "order projects"],
             action: () => clickElementByTitle({ titles: 'Sort projects', rootSelector: '#content-2', ensureOpen: ensureCardPanelOpen }),
+        },
+        {
+            id: 'card-search-area',
+            label: 'Search projects by area',
+            keywords: ['spatial search', 'polygon', 'rectangle', 'circle', 'radius', 'watershed', 'custom layer'],
+            action: startAreaSearch,
         },
         {
             id: 'card-filter',
@@ -936,6 +964,52 @@ function Home(props) {
 
     // Basemap switcher state
     const [isBasemapOpen, setIsBasemapOpen] = useState(false);
+    const [spatialDrawing, setSpatialDrawing] = useState(false);
+    const [spatialArea, setSpatialArea] = useState(null);
+    const [spatialProjectIds, setSpatialProjectIds] = useState(null);
+    const viewer = props.isLoggedIn ? props.email : '';
+    useEffect(() => {
+        setSpatialDrawing(false);
+        setSpatialArea(null);
+        setSpatialProjectIds(null);
+    }, [viewer]);
+
+    const applySpatialArea = useCallback(area => {
+        setSpatialDrawing(false);
+        setSpatialArea(area);
+        setSpatialProjectIds(area ? EMPTY_SELECTION : null);
+        setSelectedCardIdFromMap(null);
+        if (area) {
+            setIsCollapsed(false);
+            setIsWatershedPanelOpen(false);
+            setIsCustomLayerPanelOpen(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (spatialArea) fitSearchArea(spatialArea);
+    }, [spatialArea]);
+
+    const startAreaSearch = () => {
+        if (document.querySelector('.polygon-draw-modal')) {
+            showAppAlert('Finish or cancel the map placement before starting an area search.');
+            return;
+        }
+        setIsCollapsed(true);
+        setIsWatershedPanelOpen(false);
+        setIsCustomLayerPanelOpen(false);
+        setIsBasemapOpen(false);
+        setIsUploadPanelOpen(false);
+        setIsChatbotOpen(false);
+        setSpatialDrawing(true);
+    };
+    useEffect(() => {
+        if (!isCollapsed || isWatershedPanelOpen || isCustomLayerPanelOpen || isBasemapOpen ||
+            isUploadPanelOpen || (isChatbotOpen && chatbotDisplayMode === 'sidebar') || projectId) {
+            setSpatialDrawing(false);
+        }
+    }, [isCollapsed, isWatershedPanelOpen, isCustomLayerPanelOpen, isBasemapOpen,
+        isUploadPanelOpen, isChatbotOpen, chatbotDisplayMode, projectId]);
     const [preferredBasemapId, setPreferredBasemapId] = useState('streets-v12');
     const [cardViewModePreference, setCardViewModePreference] = useState('grid');
     const [preferencesLoaded, setPreferencesLoaded] = useState(false);
@@ -1196,6 +1270,8 @@ function Home(props) {
 
                 {/* Custom Layers Panel */}
                 <CustomLayersPanel
+                    key={viewer}
+                    onSearchArea={applySpatialArea}
                     isOpen={isCustomLayerPanelOpen}
                     onClose={() => setIsCustomLayerPanelOpen(false)}
                     splitBottom={cardPanelSide === 'left' && !isCollapsed}
@@ -1243,6 +1319,7 @@ function Home(props) {
 
                 {/* Watershed Delineation Panel */}
                 <WatershedPanel
+                    onSearchArea={applySpatialArea}
                     isOpen={isWatershedPanelOpen}
                     onClose={() => setIsWatershedPanelOpen(false)}
                     splitBottom={cardPanelSide === 'left' && !isCollapsed}
@@ -1417,6 +1494,9 @@ function Home(props) {
 
             {/* Main Map + Right Sidebar */}
             <Main
+                email={props.email}
+                spatialDrawing={spatialDrawing}
+                spatialProjectIds={spatialArea ? spatialProjectIds : null}
                 filterCondition={filterCondition}
                 setFilterCondition={setFilterCondition}
                 searchCondition={searchCondition}
@@ -1445,7 +1525,20 @@ function Home(props) {
                 isMapFullscreen={isMapFullscreen}
             />
 
+            <SpatialSearchTool
+                open={spatialDrawing} area={spatialArea} side={cardPanelSide}
+                onShowResults={isCollapsed ? ensureCardPanelOpen : null}
+                onApply={applySpatialArea}
+                onCancel={() => { setSpatialDrawing(false); setIsCollapsed(false); }}
+                onWatershed={() => setIsWatershedPanelOpen(true)}
+                onLayers={ensureCustomLayersPanelOpen}
+            />
             <Content2
+                spatialArea={spatialArea}
+                onAreaChange={applySpatialArea}
+                onStartAreaSearch={startAreaSearch}
+                onFitArea={() => fitSearchArea(spatialArea)}
+                onSpatialResults={setSpatialProjectIds}
                 workspaceEntry={entry}
                 onOpenProject={openProject}
                 filterCondition={filterCondition}

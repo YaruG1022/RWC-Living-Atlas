@@ -60,6 +60,7 @@ export function LayerTreeNode({
     onGroupCheckbox,
     onSublayerCheckbox,
     onContextMenu,
+    renderLayerAction,
     depth = 0,
     // Optional drag-reorder props (only active at depth 0)
     onLayerDragStart,
@@ -151,6 +152,7 @@ export function LayerTreeNode({
                                 onGroupCheckbox={onGroupCheckbox}
                                 onSublayerCheckbox={onSublayerCheckbox}
                                 onContextMenu={onContextMenu}
+                                renderLayerAction={renderLayerAction}
                                 depth={depth + 1}
                                 layerInfoOpen={layerInfoOpen}
                             />
@@ -222,6 +224,7 @@ export function LayerTreeNode({
                     />
                 )}
                 <span className="upload-layer-name" title={node.name} style={{ flex: 1, fontWeight: isBold(node.name) ? 'bold' : 'normal' }}>{node.name}</span>
+                {renderLayerAction?.(node)}
                 {hasMultipleLegends && (
                     <span style={{ color: '#888', marginLeft: 8 }}>
                         ({checkedSublayers.length}/{legendItems.length})

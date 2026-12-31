@@ -52,3 +52,28 @@ test('ending an edit respects the global hidden state', () => {
     setCardLocationEditing(101,false); syncCardLocationEditing(map,[],false);
     expect(visibility).toBe('none');
 });
+
+test('area results, edits, global visibility and recreated layers respect each other', () => {
+    const ids = ['card-polygon-line-101-solid', 'card-image-layer-102', 'unrelated'];
+    let visibility = ['visible', 'visible', 'visible'];
+    const map = {
+        getStyle: () => ({ layers: ids.map(id => ({ id })) }),
+        getLayoutProperty: id => visibility[ids.indexOf(id)],
+        setLayoutProperty: (id, prop, value) => { visibility[ids.indexOf(id)] = value; },
+    };
+    syncCardLocationEditing(map, [], true, new Set(['101']));
+    expect(visibility).toEqual(['visible', 'none', 'visible']);
+    visibility = ['visible', 'visible', 'visible'];
+    setCardLocationEditing(101, true);
+    syncCardLocationEditing(map, [], true, new Set(['101']));
+    expect(visibility).toEqual(['none', 'none', 'visible']);
+    syncCardLocationEditing(map, [], false, null);
+    expect(visibility).toEqual(['none', 'none', 'visible']);
+    syncCardLocationEditing(map, [], true, null);
+    expect(visibility).toEqual(['none', 'visible', 'visible']);
+    setCardLocationEditing(101, false);
+    syncCardLocationEditing(map, [], true, new Set());
+    expect(visibility).toEqual(['none', 'none', 'visible']);
+    syncCardLocationEditing(map, [], true, null);
+    expect(visibility).toEqual(['visible', 'visible', 'visible']);
+});

@@ -365,6 +365,27 @@
       ]
     },
     {
+      "id": "map-controls-cluster-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Cluster nearby projects"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "map-controls-cluster",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "The connected dots below the eye switch grouping on or off. A number counts distinct projects with nearby point markers in that group. Select the number to open a project by title or choose Zoom in. As you zoom, groups split apart. Projects at identical coordinates remain accessible from the list."
+        }
+      ]
+    },
+    {
       "id": "map-controls-018",
       "type": "paragraph",
       "content": [

@@ -111,13 +111,14 @@ function Home(props) {
     }, []);
     const [timelineExpanded, setTimelineExpanded] = useState(false);
     const [heatmap, setHeatmap] = useState(false);
+    const [comparisonOwner, setComparisonOwner] = useState(null);
     const [customLayersRefreshKey, setCustomLayersRefreshKey] = useState(0);
     const [cardPanelSide, setCardPanelSide] = useState('right');
     const [folderExpanded, setFolderExpanded] = useState(false);
     const [itemExpanded, setItemExpanded] = useState(false);
     const [isChangelogOpen, setIsChangelogOpen] = useState(false);
     const [hasUnseenChangelog, setHasUnseenChangelog] = useState(() => {
-        return !localStorage.getItem('changelog_seen_analytics_1231');
+        return !localStorage.getItem('changelog_seen_comparison_1231');
     });
     const [isGeneralOnboardingOpen, setIsGeneralOnboardingOpen] = useState(false);
     const [isGeneralOnboardingTourOpen, setIsGeneralOnboardingTourOpen] = useState(false);
@@ -126,7 +127,7 @@ function Home(props) {
     const [isMapFullscreen, setIsMapFullscreen] = useState(false);
 
     const closeChangelog = () => {
-        localStorage.setItem('changelog_seen_analytics_1231', 'true');
+        localStorage.setItem('changelog_seen_comparison_1231', 'true');
         setHasUnseenChangelog(false);
         setIsChangelogOpen(false);
     };
@@ -1014,7 +1015,7 @@ function Home(props) {
         }
         setTimelineExpanded(expanded);
     };
-    const openAnalytics = () => {
+    const prepareMap = () => {
         setSpatialDrawing(false);
         setIsCollapsed(true);
         setIsUploadPanelOpen(false);
@@ -1023,11 +1024,29 @@ function Home(props) {
         setIsCustomLayerPanelOpen(false);
         setIsSearchModalOpen(false);
         setIsChatbotOpen(false);
+    };
+    const openAnalytics = () => {
+        prepareMap();
         setAnalyticsOpen(true);
     };
     const auxiliaryPanel = isUploadPanelOpen || isBasemapOpen || isCustomLayerPanelOpen ||
         isWatershedPanelOpen || (isChatbotOpen && chatbotDisplayMode === 'sidebar');
     const showAnalytics = analyticsOpen && isCollapsed && !auxiliaryPanel && !spatialDrawing;
+    const comparisonViewer = JSON.stringify([props.isLoggedIn, viewer, props.username, props.isAdmin]);
+    const comparingOnMap = comparisonOwner === comparisonViewer && isCollapsed && !showAnalytics &&
+        !auxiliaryPanel && !spatialDrawing && !projectId;
+    useEffect(() => {
+        if (!comparingOnMap) setComparisonOwner(null);
+    }, [comparingOnMap, comparisonViewer]);
+    const changeComparisonMap = open => {
+        setComparisonOwner(open ? comparisonViewer : null);
+        if (open) prepareMap();
+        else setIsCollapsed(false);
+    };
+    const changeDensity = useCallback(enabled => {
+        setComparisonOwner(null);
+        setHeatmap(enabled);
+    }, []);
     useEffect(() => {
         if (!showAnalytics) setAnalyticsOpen(false);
     }, [showAnalytics]);
@@ -1562,10 +1581,10 @@ function Home(props) {
             <Main
                 email={props.email}
                 spatialDrawing={spatialDrawing}
-                spatialProjectIds={spatialProjectIds}
+                spatialProjectIds={comparingOnMap ? EMPTY_SELECTION : spatialProjectIds}
                 analyticsOpen={showAnalytics && !narrowMap}
-                heatmap={heatmap}
-                onHeatmapChange={setHeatmap}
+                heatmap={heatmap && !comparingOnMap}
+                onHeatmapChange={changeDensity}
                 filterCondition={filterCondition}
                 setFilterCondition={setFilterCondition}
                 searchCondition={searchCondition}
@@ -1595,7 +1614,7 @@ function Home(props) {
             />
 
             <SpatialSearchTool
-                open={spatialDrawing} area={spatialArea} side={cardPanelSide}
+                open={spatialDrawing} area={comparingOnMap ? null : spatialArea} side={cardPanelSide}
                 onShowResults={isCollapsed ? ensureCardPanelOpen : null}
                 onApply={applySpatialArea}
                 onCancel={() => { setSpatialDrawing(false); setIsCollapsed(false); }}
@@ -1603,11 +1622,13 @@ function Home(props) {
                 onLayers={ensureCustomLayersPanelOpen}
             />
             <Content2
+                comparingOnMap={comparingOnMap}
+                onComparisonMapChange={changeComparisonMap}
                 analysis={{
                     open: showAnalytics, onClose: () => setAnalyticsOpen(false),
                     heatmap, onHeatmapChange: setHeatmap, onShowProjects: ensureCardPanelOpen,
                     timelineExpanded: timelineExpanded && !(narrowMap && showAnalytics), onToggleTimeline: toggleTimeline,
-                    hidden: spatialDrawing || Boolean(projectId) || (narrowMap && (showAnalytics || !isCollapsed || auxiliaryPanel)),
+                    hidden: comparingOnMap || spatialDrawing || Boolean(projectId) || (narrowMap && (showAnalytics || !isCollapsed || auxiliaryPanel)),
                 }}
                 spatialArea={spatialArea}
                 onAreaChange={applySpatialArea}

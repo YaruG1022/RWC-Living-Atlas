@@ -2,6 +2,7 @@ import { fetchUserPreferences, saveUserPreferences } from './userPreferencesApi'
 import { RESEARCH_SEARCH_FIELDS, researchChips } from './projectFilters';
 import { getSessionToken } from './authSession';
 import { normalizeSpatialArea } from './spatialSearch';
+import { groupLabel, normalizeGroup, normalizeTimeline, timelineLabel } from './researchAnalytics';
 
 const criteria = [...RESEARCH_SEARCH_FIELDS.map(f => f.key), 'start_year', 'end_year', 'status', 'data_availability'];
 const text = value => typeof value === 'string' ? value.trim() : '';
@@ -12,8 +13,10 @@ function searchRecord(raw) {
     const tags = Array.isArray(raw?.tags) ? raw.tags.map(text).filter(Boolean) : [];
     const favorites = raw?.favorites === true;
     const area = raw?.area == null ? null : normalizeSpatialArea(raw.area);
+    const timeline = normalizeTimeline(raw?.timeline);
+    const group = normalizeGroup(raw?.group);
     // Never silently turn a damaged spatial search into a worldwide query.
-    if (raw?.area != null && !area) return null;
+    if ((raw?.area != null && !area) || (raw?.timeline != null && !timeline) || (raw?.group != null && !group)) return null;
     const inView = !area && raw?.inView === true;
     const research = {};
     for (const key of criteria) {
@@ -21,8 +24,10 @@ function searchRecord(raw) {
         if (value) research[key] = value;
     }
     const label = [area && 'Area · ' + area.label, query, category && 'Category: ' + category, ...tags.map(t => '#' + t), ...researchChips(research).map(chip => chip.label),
-        favorites && 'Favorites', inView && 'In current map view'].filter(Boolean).join(' · ');
-    return { id: text(raw?.id), label, query, category, tags, research, favorites, inView, ...(area && { area }) };
+        favorites && 'Favorites', inView && 'In current map view', timeline && timelineLabel(timeline),
+        group && groupLabel(group)].filter(Boolean).join(' · ');
+    return { id: text(raw?.id), label, query, category, tags, research, favorites, inView,
+        ...(area && { area }), ...(timeline && { timeline }), ...(group && { group }) };
 }
 
 function storeSearches(email, searches) {

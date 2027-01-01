@@ -6,6 +6,7 @@ import {
     faPlay,
     faMapLocationDot,
     faClone,
+    faChartColumn,
     faSearch,
     faWater,
     faCommentDots,
@@ -69,6 +70,7 @@ function GeneralOnboardingModal({ isOpen, onClose, onPlay }) {
                         <li><SidebarIcon icon={faMapLocationDot} /><span><strong>Explore the interactive map</strong>: pan, zoom, and click markers, polygons, and image overlays to discover environmental resources.</span></li>
                         <li><SidebarIcon icon={faSearch} /><span><strong>Find app features</strong>: use the sidebar search to find tools by keyword and open them from the results. Use the search on the map to find places, addresses, or coordinates.</span></li>
                         <li><SidebarIcon icon={faClone} /><span><strong>Browse projects.</strong> Search by keyword, then choose Filter to combine study area, years, topic and data availability. Open a project to explore its methods and results, copy a link, cite it or export its metadata.</span></li>
+                        <li><SidebarIcon icon={faChartColumn} /><span><strong>Explore research patterns.</strong> Open Research analytics for annual counts, topic and watershed breakdowns, and a density heatmap. Play the research timeline at the bottom of the map.</span></li>
                         <li><SidebarIcon icon={faEarthAmericas} /><span><strong>Load GIS layers</strong>: browse state ArcGIS services or the six regional Built-in Layers. Use each built-in layer's question-mark button for sources and coverage; filter time-aware ArcGIS layers where supported.</span></li>
                         <li><SidebarIcon icon={faObjectGroup} /><span><strong>Add custom layers</strong>: save ArcGIS layers or upload GIS ZIPs and StreamStats files, then organize them with folders, pinning, and ordering. A library-load error offers Retry without deleting saved layers.</span></li>
                         <li><SidebarIcon icon={faMap} /><span><strong>Switch basemaps</strong>: choose the background map style that best suits your needs.</span></li>

@@ -1,0 +1,219 @@
+.research-time {
+    --time-ink: #1f3b55;
+    --time-teal: #12665f;
+    --time-border: #c4d5e2;
+    position: absolute;
+    bottom: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 16px);
+    z-index: 12;
+    font: 13px/1.35 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--time-ink);
+    background: #fff;
+    border: 1px solid var(--time-border);
+    box-shadow: 0 3px 14px #16324e26, 0 1px 3px #16324e12;
+    border-radius: 10px;
+}
+.research-time--expanded {
+    width: min(532px, max(280px, calc(100% - 98px)));
+    max-height: calc(100% - 116px);
+    container: research-time / inline-size;
+    overflow: auto;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+.research-time-heading,
+.research-time button,
+.research-time-summary,
+.research-time-summary > *,
+.research-time-summary span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.research-time button {
+    min-height: 32px;
+    min-width: 0;
+    padding: 5px 9px;
+    margin: 0;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--time-ink);
+    cursor: pointer;
+    background: transparent;
+    white-space: nowrap;
+    justify-content: center;
+}
+.research-time button:hover:not(:disabled) { background: #eaf2f7; }
+.research-time button:disabled { cursor: default; opacity: .55; }
+.research-time :is(button, input):focus-visible { outline: 2px solid #2362ae; outline-offset: 1px; }
+.research-time .research-time-toggle {
+    min-height: 36px;
+    padding: 5px 12px;
+    border-radius: 9px;
+    gap: 8px;
+    font-weight: 700;
+}
+.research-time-toggle span { overflow: hidden; text-overflow: ellipsis; }
+.research-time-toggle svg:first-child { color: var(--time-teal); }
+.research-time-toggle svg:last-child { color: #526c84; font-size: 11px; }
+.research-time-toggle strong {
+    background: #def3ef;
+    color: var(--time-teal);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 12px;
+}
+.research-time--expanded .research-time-heading { padding: 5px 9px 0; }
+.research-time--expanded .research-time-toggle {
+    margin-right: auto;
+    padding: 4px 6px;
+    font-size: 14px;
+}
+.research-time .research-time-play { min-width: 78px; color: white; background: var(--time-teal); }
+.research-time .research-time-play:hover:not(:disabled) { background: #0e504b; }
+.research-time .research-time-reset { color: #385573; }
+.research-time-selection {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr) 58px;
+    align-items: end;
+    gap: 12px;
+    padding: 0 14px 11px;
+}
+.research-time label {
+    margin: 0;
+    color: #425f76;
+    font-weight: 500;
+    font-size: 12px;
+}
+.research-time .research-time-year input {
+    display: block;
+    padding: 4px;
+    margin: 2px 0 0;
+    width: 100%;
+    height: 32px;
+    border: 1px solid var(--time-border);
+    border-radius: 6px;
+    font: 600 14px/1.3 var(--font-sans);
+    background: #f8fafc;
+    color: var(--time-ink);
+    text-align: center;
+    appearance: textfield;
+}
+.research-time-year input::-webkit-inner-spin-button,
+.research-time-year input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.research-time-year input:invalid { border-color: #b65335; }
+.research-time-range {
+    position: relative;
+    height: 46px;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+}
+.research-time-rail {
+    height: 5px;
+    border-radius: 5px;
+    background: #dce6ef;
+    position: absolute;
+    top: 13px;
+    left: 9px;
+    right: 9px;
+}
+.research-time-rail div {
+    position: absolute;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--time-teal);
+}
+/* Native range inputs retain keyboard support. Pointer gestures belong to
+   the shared rail so that either thumb can be pulled out of a single year. */
+.research-time .research-time-range input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 31px;
+    margin: 0;
+    padding: 0;
+    appearance: none;
+    border: none;
+    background: transparent;
+    pointer-events: none;
+}
+.research-time-range input::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    background: white;
+    border: 3px solid var(--time-teal);
+    border-radius: 50%;
+    box-shadow: 0 1px 3px #153b4940;
+}
+.research-time-range input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    background: white;
+    border: 3px solid var(--time-teal);
+    border-radius: 50%;
+    box-shadow: 0 1px 3px #153b4940;
+}
+.research-time-range input:focus-visible { z-index: 1; }
+.research-time-range input:focus-visible::-webkit-slider-thumb { background: #b6e5df; }
+.research-time-range input:focus-visible::-moz-range-thumb { background: #b6e5df; }
+.research-time-ends {
+    display: flex;
+    justify-content: space-between;
+    position: absolute;
+    inset: auto 0 0;
+    font-size: 11px;
+    line-height: 16px;
+    color: #546f86;
+}
+.research-time-empty { margin: 6px 15px 12px; font-size: 13px; }
+.research-time-summary {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    background: #f4f8fb;
+    padding: 7px 14px;
+    border-top: 1px solid #dde8ee;
+    font-size: 12px;
+}
+.research-time-summary [role="status"] { gap: 6px 12px; flex-wrap: wrap; }
+.research-time-summary span::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    background: #138778;
+    border-radius: 50%;
+}
+.research-time-summary span:last-child::before { background: #5274a5; }
+.research-time-summary label { cursor: pointer; min-height: 24px; }
+.research-time-summary input {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--time-teal);
+}
+@container research-time (max-width: 385px) {
+    .research-time .research-time-play, .research-time .research-time-reset { min-width: 34px; }
+    .research-time-play span, .research-time-reset span { display: none; }
+    .research-time-selection { gap: 8px; padding-inline: 9px; }
+    .research-time-summary { padding-inline: 9px; }
+    .research-time-summary [role="status"] { column-gap: 8px; }
+}
+@container research-time (max-width: 238px) {
+    .research-time-selection { grid-template-columns: 1fr 1fr; }
+    .research-time-range { grid-column: 1 / -1; grid-row: 2; }
+    .research-time-heading { gap: 2px; padding-inline: 4px; }
+    .research-time--expanded .research-time-toggle { gap: 4px; font-size: 13px; }
+}
+@media (pointer: coarse) {
+    .research-time button, .research-time .research-time-year input { min-height: 38px; }
+    .research-time-summary label { min-height: 34px; }
+    .research-time .research-time-year input { font-size: 16px; }
+}

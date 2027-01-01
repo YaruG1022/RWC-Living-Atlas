@@ -340,7 +340,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Select a project marker or polygon on the map. If the project matches your filters, look for the highlighted tile in the grid. With All or In View, you can also open a project from its map popup even if it is outside the filtered list. Area shows only matches on the map. Select a numbered group to open a project or zoom in."
+          "text": "Select a project marker or polygon on the map. If the project matches your filters, look for the highlighted tile in the grid. With All or In View alone, you can open a project outside the list from its map popup. Area, the expanded timeline and Research analytics synchronize the map with the list. Turn off the heatmap to see markers. Select a numbered group to open a project or zoom in."
         }
       ]
     }

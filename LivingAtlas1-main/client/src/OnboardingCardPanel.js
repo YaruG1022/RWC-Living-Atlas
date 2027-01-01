@@ -30,7 +30,7 @@ const ONBOARDING_STEPS = [
     {
         selector: '[data-onboarding-target="card-searchbar"]',
         title: 'Keyword search',
-        description: 'Try “Yakima temperature” and press Enter. Each word can match a different field. In View limits results to the map area. Remove a filter with × or choose Clear all.',
+        description: 'Try “Yakima temperature” and press Enter. Each word can match a different field. In View limits results to the map area. Use Research timeline at the bottom of the map to step through years. Remove a filter with × or choose Clear all.',
         placement: 'left',
     },
     {

@@ -58,6 +58,19 @@ test('saved areas omit project records and layer properties and keep distinct sh
     await expect(saveSearch(owner, { area: { kind: 'radius' }, query: 'river' })).rejects.toThrow('Invalid');
 });
 
+test('stores timeline and group criteria without aggregate counts or project details', async () => {
+    const timeline = { from: 2020, to: 2022, includeUndated: true };
+    const group = { field: 'organization', label: 'Stream Lab' };
+    const entry = await saveSearch(owner, { timeline: { ...timeline, results: [99] }, group: { ...group, count: 5 } });
+    expect(entry).toMatchObject({ timeline, group });
+    expect(entry.label).toContain('Timeline · 2020–2022 + undated');
+    expect(entry.label).toContain('Organization · Stream Lab');
+    expect(preferences.workspaceSearches[0].timeline).toEqual(timeline);
+    expect(preferences.workspaceSearches[0].group).toEqual(group);
+    preferences.workspaceSearches.push({ id: 'damaged', query: 'river', timeline: { from: 0, to: 2024 } });
+    expect(await loadSearches(owner)).toEqual([entry]);
+});
+
 test('a keyword and a filter with the same text are distinct searches', async () => {
     await saveSearch(owner, { query: 'Favorites' });
     await saveSearch(owner, { favorites: true });

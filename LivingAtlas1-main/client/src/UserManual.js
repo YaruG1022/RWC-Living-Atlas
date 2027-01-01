@@ -7,6 +7,9 @@ import {
   faSort,
   faFilter,
   faCircleNodes,
+  faChartColumn,
+  faCalendarDays,
+  faFire,
   faThumbtack,
   faSearch,
   faTimes,
@@ -3306,6 +3309,39 @@ function UserManual() {
               <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-017" onNavigate={navTo} /></p>
               <p className="um-feature-title"><FontAwesomeIcon icon={faCircleNodes} /> <ManualText sectionId="map-controls" blockId="map-controls-cluster-title" onNavigate={navTo} /></p>
               <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-cluster" onNavigate={navTo} /></p>
+            </div>
+          </div>
+
+          <div className="um-feature-row">
+            <div className="um-feature-demo" aria-hidden="true">
+              <FontAwesomeIcon icon={faCalendarDays} size="lg" />
+            </div>
+            <div className="um-feature-info">
+              <p className="um-feature-title"><ManualText sectionId="map-controls" blockId="map-controls-timeline-title" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-timeline" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-dates" onNavigate={navTo} /></p>
+            </div>
+          </div>
+
+          <div className="um-feature-row">
+            <div className="um-feature-demo" aria-hidden="true">
+              <FontAwesomeIcon icon={faChartColumn} size="lg" />
+            </div>
+            <div className="um-feature-info">
+              <p className="um-feature-title"><ManualText sectionId="map-controls" blockId="map-controls-analytics-title" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-analytics" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-groups" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-basins" onNavigate={navTo} /></p>
+            </div>
+          </div>
+
+          <div className="um-feature-row">
+            <div className="um-feature-demo" aria-hidden="true">
+              <FontAwesomeIcon icon={faFire} size="lg" />
+            </div>
+            <div className="um-feature-info">
+              <p className="um-feature-title"><ManualText sectionId="map-controls" blockId="map-controls-heat-title" onNavigate={navTo} /></p>
+              <p className="um-feature-desc"><ManualText sectionId="map-controls" blockId="map-controls-heat" onNavigate={navTo} /></p>
             </div>
           </div>
 

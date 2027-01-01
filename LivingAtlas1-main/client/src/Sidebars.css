@@ -126,6 +126,7 @@
     .left-sidebar-cards-button,
     .left-sidebar-basemap-button,
     .left-sidebar-chatbot-button,
+    .left-sidebar-analytics-button,
     .left-sidebar-watershed-button,
     .left-sidebar-layers-button,
     .left-sidebar-customlayers-button,
@@ -560,6 +561,7 @@
     .left-sidebar-cards-button,
     .left-sidebar-basemap-button,
     .left-sidebar-chatbot-button,
+    .left-sidebar-analytics-button,
     .left-sidebar-watershed-button,
     .left-sidebar-layers-button,
     .left-sidebar-customlayers-button,
@@ -583,6 +585,7 @@
     .left-sidebar-basemap-button,
     .left-sidebar-customlayers-button,
     .left-sidebar-chatbot-button,
+    .left-sidebar-analytics-button,
     .left-sidebar-watershed-button
 ).active {
     background-color: #444a53;
@@ -599,6 +602,7 @@
     .left-sidebar-cards-button,
     .left-sidebar-basemap-button,
     .left-sidebar-chatbot-button,
+    .left-sidebar-analytics-button,
     .left-sidebar-watershed-button,
     .left-sidebar-layers-button,
     .left-sidebar-customlayers-button,
@@ -619,6 +623,7 @@
     .left-sidebar-cards-button,
     .left-sidebar-basemap-button,
     .left-sidebar-chatbot-button,
+    .left-sidebar-analytics-button,
     .left-sidebar-watershed-button,
     .left-sidebar-layers-button,
     .left-sidebar-customlayers-button,

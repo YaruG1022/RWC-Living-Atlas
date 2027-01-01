@@ -280,7 +280,7 @@
       "content": [
         {
           "type": "text",
-          "text": "The left sidebar opens Feature Search, ArcGIS Upload, Custom Layers, Basemap, Watershed Delineation, tutorials, and What's new. Hover over an icon for its name. Custom Layers requires login. Use the project panel's layout button to dock Projects on either side, and its close button to collapse it. Closing a layer panel leaves its displayed layers on the map; uncheck layers or use that panel's Clear action to hide them. Opening ArcGIS Upload from the sidebar closes Custom Layers, and opening Custom Layers closes ArcGIS Upload. A left-docked Projects panel can share that side with the active layer panel."
+          "text": "The left sidebar opens Feature Search, Research analytics, ArcGIS Upload, Custom Layers, Basemap, Watershed Delineation, tutorials, and What's new. Hover over an icon for its name. Custom Layers requires login. Use the project panel's layout button to dock Projects on either side, and its close button to collapse it. Closing a layer panel leaves its displayed layers on the map; uncheck layers or use that panel's Clear action to hide them. Opening ArcGIS Upload from the sidebar closes Custom Layers, and opening Custom Layers closes ArcGIS Upload. A left-docked Projects panel can share that side with the active layer panel."
         }
       ]
     },

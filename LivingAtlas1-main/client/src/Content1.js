@@ -16,7 +16,8 @@ import api from './api.js';
 import PolygonDrawingModal from './PolygonDrawingModal';
 import html2canvas from 'html2canvas';
 import { icon } from '@fortawesome/fontawesome-svg-core';
-import { faEye, faEyeSlash, faCamera, faImage, faLocationDot, faPencil, faDrawPolygon, faArrowsToCircle, faCircleNodes } from '@fortawesome/free-solid-svg-icons';
+import { faEye, faEyeSlash, faCamera, faImage, faLocationDot, faPencil, faDrawPolygon, faArrowsToCircle, faCircleNodes, faFire } from '@fortawesome/free-solid-svg-icons';
+import { createProjectHeatmap, HEATMAP_GRADIENT } from './projectHeatmap';
 import { createProjectClusters } from './projectClusters';
 import { buildMarkerIconElement } from './markerIcons';
 import { CARD_LOCATION_EDIT_EVENT, hasCardLocationEdits, syncCardLocationEditing } from './cardLocationEditing';
@@ -272,16 +273,18 @@ const Content1 = (props) => {
   const [isPolygonToolDrawing, setIsPolygonToolDrawing] = useState(false);
   const [isImageToolDrawing, setIsImageToolDrawing] = useState(false);
   const markersVisibleRef = useRef(true);
-  const spatial = useRef({ ids: props.spatialProjectIds, drawing: props.spatialDrawing });
+  const [densityVisible, setDensityVisible] = useState(false);
+  const spatial = useRef({});
+  const { heatmap, onHeatmapChange } = props;
   const updateMapProjects = useRef(null);
   const viewer = JSON.stringify([props.isLoggedIn, props.email, props.username, props.isAdmin]);
   const previousViewer = useRef(viewer);
   useLayoutEffect(() => {
-    spatial.current = { ids: props.spatialProjectIds, drawing: props.spatialDrawing };
+    spatial.current = { ids: props.spatialProjectIds, drawing: props.spatialDrawing, heatmap, onHeatmapChange };
     const accountChanged = previousViewer.current !== viewer;
     previousViewer.current = viewer;
     updateMapProjects.current?.(accountChanged);
-  }, [props.spatialProjectIds, props.spatialDrawing, viewer]);
+  }, [props.spatialProjectIds, props.spatialDrawing, viewer, heatmap, onHeatmapChange]);
 
   // Mirrors the card-marker hover style (soft dark drop shadow) for GL overlay
   // shapes: toggles the glow line layer around card polygons / image overlays.
@@ -725,6 +728,7 @@ const Content1 = (props) => {
     props.isBasemapOpen,
     props.isSidebarOpen,
     props.isMapFullscreen,
+    props.analyticsOpen,
     props.isWatershedPanelOpen,
     props.isChatbotSidebarOpen
   ]);
@@ -743,6 +747,8 @@ const Content1 = (props) => {
     let isActive = true;
     let markerRequest;
     let markerPoints = [];
+    let markerRows = [];
+    let updateDensityButton;
     let overlayRows = [];
     const overlayImages = new Map();
     let overlayRevision = 0;
@@ -772,13 +778,23 @@ const Content1 = (props) => {
     const clusters = createProjectClusters(map, mapboxgl, () => {
       if (markerPopupRef.current) closeMarkerPopup();
     });
-    const allowCard = id => markersVisibleRef.current && !spatial.current.drawing &&
+    const density = createProjectHeatmap(map);
+    const densityMode = () => spatial.current.heatmap && !spatial.current.drawing && !hasCardLocationEdits();
+    const showMarkers = () => markersVisibleRef.current && !densityMode();
+    const allowCard = id => showMarkers() && !spatial.current.drawing &&
       (!spatial.current.ids || spatial.current.ids.has(String(id))) && !hasCardLocationEdits();
     const syncEditingVisibility = () =>
-      syncCardLocationEditing(map, allMarkers, markersVisibleRef.current, spatial.current.ids);
+      syncCardLocationEditing(map, allMarkers, showMarkers(), spatial.current.ids);
     const syncMapProjects = () => {
       if (openMarkerIdRef.current != null && !allowCard(openMarkerIdRef.current)) closeMarkerPopup();
-      clusters.update(markerPoints, { ...spatial.current, visible: markersVisibleRef.current });
+      const active = Boolean(densityMode());
+      const ids = spatial.current.ids;
+      // Intersect the active list with the current account's map records.
+      // With no selection response yet there is nothing safe to plot.
+      density.update(active && ids ? markerRows.filter(card => ids.has(String(card.cardID))) : null);
+      setDensityVisible(active);
+      updateDensityButton?.();
+      clusters.update(markerPoints, { ...spatial.current, visible: showMarkers() });
       syncEditingVisibility();
       updatePlacementButton?.();
     };
@@ -993,6 +1009,26 @@ const Content1 = (props) => {
         });
         drawGroup.appendChild(clusterBtn);
 
+        const densityBtn = document.createElement('button');
+        densityBtn.type = 'button';
+        densityBtn.className = 'atlas-density-toggle';
+        densityBtn.setAttribute('aria-label', 'Project density heatmap');
+        densityBtn.setAttribute('data-onboarding-target', 'map-control-heatmap');
+        densityBtn.innerHTML = icon(faFire).html[0];
+        densityBtn.addEventListener('click', () => spatial.current.onHeatmapChange?.(!spatial.current.heatmap));
+        updateDensityButton = () => {
+          const enabled = Boolean(spatial.current.heatmap);
+          densityBtn.setAttribute('aria-pressed', String(enabled));
+          densityBtn.title = enabled ? 'Show project markers' : 'Project density heatmap';
+          densityBtn.disabled = Boolean(spatial.current.drawing);
+          clusterBtn.disabled = enabled;
+          toggleBtn.disabled = enabled;
+          toggleBtn.title = enabled ? 'Turn off the heatmap to change marker visibility'
+            : markersVisibleRef.current ? 'Hide markers & polygons' : 'Show markers & polygons';
+        };
+        updateDensityButton();
+        drawGroup.appendChild(densityBtn);
+
         const resetViewBtn = document.createElement('button');
         resetViewBtn.className = 'mapbox-gl-draw_ctrl-draw-btn reset-view-btn';
         resetViewBtn.setAttribute('data-onboarding-target', 'map-control-reset-view');
@@ -1165,6 +1201,7 @@ const Content1 = (props) => {
 
     const renderMarkers = (markersData) => {
       clearMarkers();
+      markerRows = markersData;
       overlayRows = [];
       overlayImages.clear();
       if (markerPopupRef.current) closeMarkerPopup();
@@ -1650,6 +1687,7 @@ const Content1 = (props) => {
       updateMapProjects.current = null;
       markerRequest?.abort();
       clusters.destroy();
+      density.destroy();
       clearMarkers();
       window.removeEventListener(CARD_LOCATION_EDIT_EVENT, syncMapProjects);
       map.off('style.load', restoreVisibility);
@@ -1694,6 +1732,8 @@ const Content1 = (props) => {
   const cardLeftExtra = (cardOnLeft && !bothOnLeft) ? cardPanelW : 0;
   const mapContainerLeft = props.isMapFullscreen
     ? 0
+    : props.analyticsOpen
+    ? `calc(${leftSidebarWidth} + var(--analytics-width))`
     : hasLeftPanel
     ? `calc(${leftSidebarWidth} + ${cardLeftExtra}px + var(--app-secondary-panel-width))`
     : `calc(${leftSidebarWidth} + ${cardLeftExtra}px)`;
@@ -1708,6 +1748,13 @@ const Content1 = (props) => {
         right: `${mapContainerRight}px`
       }}
     >
+      {densityVisible && <div className="atlas-density-key">
+        <div><strong>Project density</strong>
+          <button type="button" aria-label="Close heatmap" title="Show project markers"
+            onClick={() => onHeatmapChange(false)}>×</button>
+        </div>
+        <div>Low <span style={{ background: HEATMAP_GRADIENT }} /> High</div>
+      </div>}
       <div className="AtlasMap__container" ref={mapContainerRef}>
         <div className="AtlasMap__info-bottomleft">
           <div>

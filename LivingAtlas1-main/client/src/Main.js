@@ -18,6 +18,9 @@ function Main(props) {
                 email={props.email}
                 spatialDrawing={props.spatialDrawing}
                 spatialProjectIds={props.spatialProjectIds}
+                analyticsOpen={props.analyticsOpen}
+                heatmap={props.heatmap}
+                onHeatmapChange={props.onHeatmapChange}
                 boundCondition={props.boundCondition}
                 setboundCondition={props.setboundCondition}
 

@@ -102,7 +102,7 @@ const STEP_DEFINITIONS = [
     {
         selector: '[data-onboarding-target="left-sidebar-cards"]',
         title: 'Projects Panel Button',
-        description: 'Open Projects and choose Filter to combine research topics, study years and locations. Sign in to save a search. Open a project to share its link, cite it or export metadata. The play button starts the panel tour.',
+        description: 'Use Filter to combine topics, years and locations. Choose Compare for two to four studies, or open one project to share, cite or export it. The play button starts the panel tour.',
         placement: 'right',
     },
     {

@@ -3,7 +3,7 @@
   "id": "card-container",
   "title": "Projects",
   "navigationLabel": "Projects",
-  "summary": "Browse project tiles, preview images, and use favorite, pin, and map controls.",
+  "summary": "Browse and compare projects, map their sites, export a table and return to saved comparisons.",
   "manualPath": "/user-manual?section=card-container",
   "blocks": [
     {
@@ -24,6 +24,57 @@
         {
           "type": "text",
           "text": "Open Projects to browse public studies. Team only projects appear for their creator, accepted members and administrators. Only the creator and Atlas administrators can view private projects. An administrator viewing someone else’s private project has read-only access. A link preserves these restrictions."
+        }
+      ]
+    },
+    {
+      "id": "card-container-compare-title",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Compare projects"
+        }
+      ],
+      "role": "feature-title"
+    },
+    {
+      "id": "card-container-compare-choose",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Select Compare beside Projects, then check two to four studies. Use search or filters to find more. Your selection stays while the list changes. Choose Compare with the selected count to open the table."
+        }
+      ]
+    },
+    {
+      "id": "card-container-compare-table",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Select Differences only to hide identical fields. Publication count uses one nonblank entry per line. Missing values appear as Not reported. Select a title to open the project. Export CSV downloads the displayed fields and project links, with missing values left blank."
+        }
+      ]
+    },
+    {
+      "id": "card-container-compare-map",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "View on map matches the numbered columns to project sites. Nearby sites may share a marker. Areas and images use center points. Select a project to zoom to it, Fit all to see all sites, or Comparison to return to the table."
+        }
+      ]
+    },
+    {
+      "id": "card-container-compare-save",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sign in and choose Save to keep a set in your account. Return to Projects → Compare → Saved to reopen or remove it. Sets store project numbers only. Opening the table, mapping, saving and exporting check access again. If access changes, review the remaining selection."
         }
       ]
     },

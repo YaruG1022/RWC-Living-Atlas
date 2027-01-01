@@ -8,6 +8,7 @@ import {
   faFilter,
   faCircleNodes,
   faChartColumn,
+  faColumns,
   faCalendarDays,
   faFire,
   faThumbtack,
@@ -397,6 +398,19 @@ function UserManual() {
       <section className="um-section">
         <h2><ManualText sectionId="card-container" blockId="card-container-001" onNavigate={navTo} /></h2>
         <p className="um-section-desc"><ManualText sectionId="card-container" blockId="card-container-002" onNavigate={navTo} /></p>
+
+        <div className="um-feature-row">
+          <div className="um-feature-demo" aria-hidden="true">
+            <FontAwesomeIcon icon={faColumns} size="lg" />
+          </div>
+          <div className="um-feature-info">
+            <p className="um-feature-title"><ManualText sectionId="card-container" blockId="card-container-compare-title" onNavigate={navTo} /></p>
+            <p className="um-feature-desc"><ManualText sectionId="card-container" blockId="card-container-compare-choose" onNavigate={navTo} /></p>
+            <p className="um-feature-desc"><ManualText sectionId="card-container" blockId="card-container-compare-table" onNavigate={navTo} /></p>
+            <p className="um-feature-desc"><ManualText sectionId="card-container" blockId="card-container-compare-map" onNavigate={navTo} /></p>
+            <p className="um-feature-desc"><ManualText sectionId="card-container" blockId="card-container-compare-save" onNavigate={navTo} /></p>
+          </div>
+        </div>
 
         {/* ---- Full annotated demo card ---- */}
         <div className="um-card-demo-wrapper" data-manual-example="card-container-example-01">

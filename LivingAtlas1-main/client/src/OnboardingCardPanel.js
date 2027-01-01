@@ -10,6 +10,12 @@ const ONBOARDING_STEPS = [
         placement: 'left',
     },
     {
+        selector: '[data-onboarding-target="compare-projects"]',
+        title: 'Compare projects',
+        description: 'Choose two to four projects. Compare research fields side by side, highlight differences, map sites together or export a CSV. Sign in to save and reopen a set under Compare → Saved.',
+        placement: 'left',
+    },
+    {
         selector: '[data-onboarding-target="card-help-button"]',
         title: 'Help Button',
         description: 'Click here to open the project browsing guide in the user manual.',

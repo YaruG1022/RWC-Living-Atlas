@@ -146,6 +146,13 @@ export const guiReleases = [
         date: '12/31/2026',
         groups: [
             {
+                title: 'Project Comparison',
+                items: [
+                    'In Projects, choose Compare to check two to four studies side by side. Show only differences, view numbered sites together on the map or export the displayed rows as a CSV file.',
+                    'Sign in to save a set and reopen it under Compare → Saved. Each set keeps project numbers only. The app checks current access before showing or exporting project details.',
+                ],
+            },
+            {
                 title: 'Research Timeline',
                 items: [
                     'At the bottom of the map, drag the year range or play one year at a time. The map and list follow research dates. Choose whether to include undated projects.',

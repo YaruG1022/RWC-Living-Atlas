@@ -33,7 +33,7 @@ test('dialog and history display the same categorized release with earlier histo
     const december25 = releaseSection('12/25/2026');
     expect(december25.open).toBe(false);
     const decemberGroups = [
-        ['12/31/2026', ['Research Timeline', 'Research Analytics and Heatmap']],
+        ['12/31/2026', ['Project Comparison', 'Research Timeline', 'Research Analytics and Heatmap']],
         ['12/25/2026', ['Project Search by Area', 'Map Marker Clusters', 'Drafts in My Workspace', 'Project Team Roles', 'Team-only Projects']],
     ];
     for (const [date, names] of decemberGroups) {

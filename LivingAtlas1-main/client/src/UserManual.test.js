@@ -131,6 +131,14 @@ test('workspace and project guides explain activity, research access and visibil
   expect(screen.getByText(/Saving as Private ends all follows/)).toBeVisible();
 });
 
+test('project comparison guide explains selection, export and access checks', () => {
+  window.history.replaceState({}, '', '/user-manual?section=card-container');
+  render(<UserManual />);
+  expect(screen.getByText(/check two to four studies/)).toBeVisible();
+  expect(screen.getByText(/Export CSV downloads the displayed fields/)).toBeVisible();
+  expect(screen.getByText(/Sets store project numbers only/)).toBeVisible();
+});
+
 test('map guide explains the timeline, density and access-limited statistics', () => {
   window.history.replaceState({}, '', '/user-manual?section=map-controls');
   render(<UserManual />);

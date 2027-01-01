@@ -90,6 +90,7 @@ flowchart TD
 | 项目查找与预览 | 显示筛选后的数量，区分范围外、零匹配与请求失败。无图卡片使用研究区示意图 | [结果测试（results tests）](../LivingAtlas1-main/client/src/Content2.results.test.js) · [浏览器验证（browser verification）](reviews/project-privacy-phase-one/README.md) |
 | 区域搜索（spatial search）与标记聚合（marker clustering） | 流域与自定义图层、多种手绘区域、孔洞和相交、保存搜索及权限、地图与列表联动、分组和项目详情 | [4A 本地验证](reviews/spatial-search-4a/README.md) · [几何测试（geometry tests）](../LivingAtlas1-main/client/src/spatialSearch.test.js) · [聚合测试（cluster tests）](../LivingAtlas1-main/client/src/projectClusters.test.js) |
 | 研究时间轴（research timeline）与统计（analytics） | 核对研究期和起始年、缺失年份、逐年播放、账户切换、跨流域计数、开放数据比例、多点项目权重及地图与列表联动 | [4B 本地验证](reviews/research-analytics-4b/README.md) · [时间轴测试（timeline tests）](../LivingAtlas1-main/client/src/ResearchTimeline.test.js) · [热力图测试（heatmap tests）](../LivingAtlas1-main/client/src/projectHeatmap.test.js) · [流域统计测试（watershed tests）](../LivingAtlas1-main/client/src/watershedStats.test.js) |
+| 项目对比（project comparison） | 核对 2 至 4 项的选择、差异、保存与恢复、撤销访问后停止导出、地图编号和视图复原 | [4C 本地验证](reviews/project-comparison-4c/README.md) · [对比交互（interaction tests）](../LivingAtlas1-main/client/src/ProjectComparison.test.js) · [组合与权限（access tests）](../LivingAtlas1-main/client/src/comparisonStore.test.js) · [表格与导出（export tests）](../LivingAtlas1-main/client/src/ComparisonTable.test.js) · [地图（map tests）](../LivingAtlas1-main/client/src/ComparisonMap.test.js) |
 | 手册与更新记录 | 复核手册示例和引导，确认 12/31 弹窗和历史页的分组与正文一致，保留 12/16 和此前历史 | [手册验证](reviews/workspace-team-drafts/README.md) · [两处更新记录测试](../LivingAtlas1-main/client/src/Changelog.test.js) |
 
 ## 5. 下一阶段测试矩阵

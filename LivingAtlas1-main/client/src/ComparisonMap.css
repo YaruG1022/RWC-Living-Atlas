@@ -1,0 +1,103 @@
+.comparison-map-sites {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.comparison-map-pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    background: #fff;
+    padding: 2px;
+    gap: 1px;
+    border-radius: 15px;
+    box-shadow: 0 1px 6px #16324e4d, 0 0 0 1px #27425d33;
+}
+
+.comparison-map-number {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 23px;
+    height: 23px;
+    border-radius: 50%;
+    color: #fff;
+    font: 700 13px/1 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+}
+
+.comparison-map-pin:has(:only-child) { grid-template-columns: auto; }
+.comparison-map-pin:has(:nth-child(3)) { border-radius: 12px; }
+
+.comparison-map-key {
+    position: absolute;
+    bottom: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(570px, calc(100% - 94px));
+    min-width: min(236px, calc(100% - 14px));
+    max-height: 45%;
+    overflow-y: auto;
+    box-sizing: border-box;
+    background: white;
+    color: #1c3851;
+    font: 13px/1.4 var(--font-sans);
+    border-radius: 10px;
+    border: 1px solid #bfd0e2;
+    box-shadow: 0 3px 14px #16324e26, 0 1px 3px #16324e12;
+    z-index: 12;
+    container: comparison-key / inline-size;
+}
+
+body > .comparison-map-key { position: fixed; z-index: 1050; }
+.comparison-map-actions {
+    display: flex;
+    position: sticky;
+    top: 0;
+    padding: 5px;
+    gap: 3px;
+    background: #f3f7fa;
+    border-bottom: 1px solid #d8e4ed;
+}
+
+.comparison-map-key button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 32px;
+    margin: 0;
+    padding: 4px 8px;
+    gap: 7px;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    background: none;
+    cursor: pointer;
+}
+
+.comparison-map-actions button:first-child { margin-right: auto; color: #126961; }
+.comparison-map-actions button:last-child { width: 32px; }
+.comparison-map-key button:hover:not(:disabled) { background: #e3eff5; }
+.comparison-map-key button:focus-visible { outline: 2px solid #126961; outline-offset: -2px; }
+.comparison-map-key button:disabled { color: #526779; cursor: default; }
+.comparison-map-projects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 6px;
+}
+
+.comparison-map-projects button { justify-content: flex-start; min-height: 36px; }
+.comparison-map-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comparison-map-projects small { flex: none; font-weight: 400; }
+.comparison-map-projects .comparison-map-number { width: 20px; height: 20px; font-size: 12px; }
+.comparison-map-key p { margin: 0; padding: 3px 12px 9px; font-size: 12px; color: #526779; }
+@container comparison-key (max-width: 420px) {
+    .comparison-map-projects { grid-template-columns: minmax(0, 1fr); }
+    .comparison-map-actions button { padding: 3px 5px; gap: 5px; }
+}

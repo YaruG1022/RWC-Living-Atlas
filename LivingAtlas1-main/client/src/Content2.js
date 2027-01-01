@@ -19,6 +19,7 @@ import { formatResearchPeriod, overlapsPeriod } from './projectResearch';
 import { groupLabel, matchesGroup, projectCounts, timelineLabel, yearSeries } from './researchAnalytics';
 import ResearchTimeline from './ResearchTimeline';
 import ResearchAnalytics from './ResearchAnalyticsPanel';
+import ProjectComparison, { CompareButton } from './ProjectComparison';
 import { parseTags } from './CardTags';
 import { curLocationCoordinates, searchLocationCoordinates } from './Content1.js';
 import api from './api.js';
@@ -216,6 +217,8 @@ function Content2(props) {
     const viewer = useMemo(() => ({ username: resolvedUsername, email: viewerEmail, isAdmin: props.isAdmin }),
         [resolvedUsername, viewerEmail, props.isAdmin]);
     const activeViewer = useRef(viewer);
+    const [comparisonViewer, setComparisonViewer] = useState(null);
+    const comparing = comparisonViewer === viewer;
 
     const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
     const [cardSearchKeyword, setCardSearchKeyword] = useState(props.searchCondition || '');
@@ -366,6 +369,7 @@ function Content2(props) {
     const [bookmarkRetry, setBookmarkRetry] = useState(0);
     useEffect(() => {
         if (activeViewer.current !== viewer) {
+            setComparisonViewer(null);
             setResearchFilters({});
             setTimeline(null);
             setGroup(null);
@@ -637,6 +641,11 @@ function Content2(props) {
                             </span>
                         </div>
                         <div className="card-panel-titlebar-actions">
+                            <CompareButton active={comparing} onClick={() => {
+                                dismissListPreview();
+                                setOpenMenuCardID(null);
+                                setComparisonViewer(comparing ? null : viewer);
+                            }} />
                             <button
                                 className="card-panel-titlebar-btn"
                                 title="Help"
@@ -786,7 +795,13 @@ function Content2(props) {
                     </div>}
                 </div>
 
-                {(!loadingProjects && !cannotLoad && resultCount > 0) ? (
+                {comparing ? (
+                    <ProjectComparison email={viewerEmail} cards={prioritizedDisplayedCards}
+                        loading={!ready && !cannotLoad} failed={cannotLoad}
+                        onRetry={bookmarksFailed && showFavoritesOnly ? () => setBookmarkRetry(n => n + 1) : reload}
+                        mapOpen={props.comparingOnMap} onMapChange={props.onComparisonMapChange}
+                        onDone={() => setComparisonViewer(null)} />
+                ) : (!loadingProjects && !cannotLoad && resultCount > 0) ? (
                     <div
                         className={`card-container ${isListView ? 'card-container--list' : ''}`}
                         role="list" aria-label="Project results"

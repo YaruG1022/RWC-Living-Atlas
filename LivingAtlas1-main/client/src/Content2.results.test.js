@@ -147,6 +147,30 @@ const monitoring = {
         questions: 'How are salmon affected?', variables: 'Temperature', methodology: 'Field survey',
     },
 };
+test('changing the viewer closes comparison mode and aborts outstanding project reads', async () => {
+    let signal;
+    api.get.mockImplementation((url, options) => {
+        if (url.startsWith('/card/')) {
+            signal = options.signal;
+            return new Promise(() => {});
+        }
+        return Promise.resolve(url === '/getBookmarkedCards'
+            ? { data: { bookmarkedCards: [] } } : response(nearby, other));
+    });
+    const { rerender } = render(<Harness isLoggedIn email="researcher@example.invalid" />);
+    expect(await screen.findByText('2 total')).toBeInTheDocument();
+    fireEvent.click(button('Compare'));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Water sites' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Water quality' }));
+    fireEvent.click(button('Compare 2'));
+    expect(signal.aborted).toBe(false);
+    rerender(<Harness />);
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText('2 total')).toBeInTheDocument();
+    expect(button('Compare')).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('clears analytics immediately when the same account loses admin access', async () => {
     const props = { email: 'member@example.invalid', isLoggedIn: true, isCollapsed: true,
         analysis: { open: true, onClose: jest.fn() }, onSpatialResults: jest.fn() };
